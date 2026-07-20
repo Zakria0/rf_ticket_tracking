@@ -97,9 +97,12 @@ def preflight_check(
     _assert_xlsx(keywords_file)
     log.info("  ✓ Keywords file: %s", keywords_file.name)
 
+    import datetime
+    from tools.process_tickets import extract_date_from_filename
+    
     weekly_files = sorted(
-        p for p in weekly_folder.glob("TT en cours*.xlsx")
-        if "(1)" not in p.name  # skip auto-generated duplicates
+        (p for p in weekly_folder.glob("TT en cours*.xlsx") if "(1)" not in p.name),
+        key=lambda p: extract_date_from_filename(str(p)) or datetime.date.min
     )
     if not weekly_files:
         raise UserFacingError(MSG["preflight_no_weekly"].format(folder=weekly_folder))
@@ -243,11 +246,12 @@ def run_pipeline(
         site_info = load_site_info(str(data_file))
 
         all_weeks = []
-        for i, wf in enumerate(weekly_files):
-            # Build the display label matching export_presta_tickets convention
+        for wf in weekly_files:
+            # Build the display label matching export_presta_tickets convention (e.g. W23 08-06)
             import re as _re
+            week_label = extract_week(str(wf))
             m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', wf.name)
-            label = f"W{23 + i} {m.group(1)}-{m.group(2)}" if m else f"W{23 + i}"
+            label = f"{week_label} {m.group(1)}-{m.group(2)}" if m else week_label
             tickets = extract_tickets(str(wf), classifier, site_info)
             all_weeks.append((label, tickets))
 
