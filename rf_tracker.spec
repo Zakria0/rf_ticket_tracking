@@ -84,9 +84,8 @@ exe = EXE(
     upx=False,         # Disabled: UPX often corrupts python3.dll on Windows
     upx_exclude=[],
     runtime_tmpdir=None,
-    # On Windows: no console window (GUI app).
-    # On Linux:   console is expected.
-    console=(sys.platform != "win32"),
+    # On Windows: console enabled so stdout/stderr can be viewed.
+    console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
