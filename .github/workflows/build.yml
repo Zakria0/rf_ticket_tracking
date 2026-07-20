@@ -39,6 +39,9 @@ jobs:
       - name: Build Windows executable
         run: pyinstaller rf_tracker.spec
 
+      - name: Smoke Test (Windows)
+        run: dist\rf_ticket_tracker.exe --help
+
       - name: Package distribution
         shell: pwsh
         run: |
@@ -86,6 +89,9 @@ jobs:
 
       - name: Build Linux executable
         run: pyinstaller rf_tracker.spec
+
+      - name: Smoke Test (Linux)
+        run: dist/rf_ticket_tracker --help
 
       - name: Package distribution
         run: |
