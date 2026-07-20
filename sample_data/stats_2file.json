@@ -1,0 +1,51 @@
+{
+  "metadata": {
+    "generatedAt": "2026-07-02T14:10:44",
+    "lastWeekLabel": "2026-W24",
+    "thisWeekLabel": "2026-W25"
+  },
+  "orangeRemoteTeam": [
+    {
+      "addedLastWeek": null,
+      "addedThisWeek": 1,
+      "criticalOpen": 2,
+      "groupName": "Orange Remote Team",
+      "solvedLastWeek": null,
+      "solvedThisWeek": 0,
+      "totalLastWeek": 2,
+      "totalThisWeek": 3
+    }
+  ],
+  "subcontractors": [
+    {
+      "addedLastWeek": null,
+      "addedThisWeek": 1,
+      "criticalOpen": 1,
+      "groupName": "SubContractor-Alpha",
+      "solvedLastWeek": null,
+      "solvedThisWeek": 2,
+      "totalLastWeek": 3,
+      "totalThisWeek": 2
+    },
+    {
+      "addedLastWeek": null,
+      "addedThisWeek": 0,
+      "criticalOpen": 2,
+      "groupName": "SubContractor-Beta",
+      "solvedLastWeek": null,
+      "solvedThisWeek": 1,
+      "totalLastWeek": 3,
+      "totalThisWeek": 2
+    },
+    {
+      "addedLastWeek": null,
+      "addedThisWeek": 1,
+      "criticalOpen": 1,
+      "groupName": "SubContractor-Gamma",
+      "solvedLastWeek": null,
+      "solvedThisWeek": 1,
+      "totalLastWeek": 1,
+      "totalThisWeek": 1
+    }
+  ]
+}

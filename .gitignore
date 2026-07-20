@@ -1,0 +1,11 @@
+build/
+*.xlsx
+stats.json
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+dist/
+output/

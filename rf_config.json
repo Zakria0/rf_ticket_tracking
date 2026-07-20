@@ -1,0 +1,7 @@
+{
+  "input_directory": "./input",
+  "reference_file": "./reference/Data_SD_Plan_ete.xlsx",
+  "output_directory": "./output",
+  "output_filename": "Update_Status_output.xlsx",
+  "max_backups": 10
+}

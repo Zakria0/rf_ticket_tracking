@@ -1,0 +1,86 @@
+name: Build and Package
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        run: |
+          mkdir -p dist/rf_ticket_tracker_linux/input
+          mkdir -p dist/rf_ticket_tracker_linux/output/backups
+          mkdir -p dist/rf_ticket_tracker_linux/reference
+          cp build/rf_ticket_tracker dist/rf_ticket_tracker_linux/
+          cp rf_config.json dist/rf_ticket_tracker_linux/
+          cp scripts/LANCER.sh dist/rf_ticket_tracker_linux/
+          chmod +x dist/rf_ticket_tracker_linux/LANCER.sh
+          cd dist && tar -czf rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rf_ticket_tracker_linux
+          path: dist/rf_ticket_tracker_linux.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\input
+          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\output\backups
+          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\reference
+          Copy-Item build\Release\rf_ticket_tracker.exe dist\rf_ticket_tracker_win\
+          Copy-Item rf_config.json dist\rf_ticket_tracker_win\
+          Copy-Item scripts\LANCER.bat dist\rf_ticket_tracker_win\
+          Compress-Archive -Path dist\rf_ticket_tracker_win\* -DestinationPath dist\rf_ticket_tracker_win.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rf_ticket_tracker_win
+          path: dist/rf_ticket_tracker_win.zip
+
+  create-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rf_ticket_tracker_linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rf_ticket_tracker_win
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            rf_ticket_tracker_linux.tar.gz
+            rf_ticket_tracker_win.zip
+          generate_release_notes: true
