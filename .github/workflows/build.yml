@@ -1,4 +1,4 @@
-name: Build and Package
+name: Build & Release — RF Ticket Tracker
 
 on:
   push:
@@ -7,80 +7,135 @@ on:
   pull_request:
     branches: [main, master]
 
+# ── Windows build ─────────────────────────────────────────────────────────────
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Package
-        run: |
-          mkdir -p dist/rf_ticket_tracker_linux/input
-          mkdir -p dist/rf_ticket_tracker_linux/output/backups
-          mkdir -p dist/rf_ticket_tracker_linux/reference
-          cp build/rf_ticket_tracker dist/rf_ticket_tracker_linux/
-          cp rf_config.json dist/rf_ticket_tracker_linux/
-          cp scripts/LANCER.sh dist/rf_ticket_tracker_linux/
-          chmod +x dist/rf_ticket_tracker_linux/LANCER.sh
-          cd dist && tar -czf rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: rf_ticket_tracker_linux
-          path: dist/rf_ticket_tracker_linux.tar.gz
-
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
 
-      - name: Build
-        run: cmake --build build --config Release
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
-      - name: Package
+      - name: Build Windows executable
+        run: pyinstaller rf_tracker.spec
+
+      - name: Package distribution
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\input
-          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\output\backups
-          New-Item -ItemType Directory -Force -Path dist\rf_ticket_tracker_win\reference
-          Copy-Item build\Release\rf_ticket_tracker.exe dist\rf_ticket_tracker_win\
-          Copy-Item rf_config.json dist\rf_ticket_tracker_win\
-          Copy-Item scripts\LANCER.bat dist\rf_ticket_tracker_win\
-          Compress-Archive -Path dist\rf_ticket_tracker_win\* -DestinationPath dist\rf_ticket_tracker_win.zip
+          $pkg = "dist\rf_ticket_tracker_windows"
+          New-Item -ItemType Directory -Force $pkg
+          Copy-Item "dist\rf_ticket_tracker.exe" "$pkg\"
+          Copy-Item "rf_config.json"             "$pkg\"
+          Copy-Item "scripts\LANCER.bat"         "$pkg\"
+          Copy-Item "README_FR.txt"              "$pkg\"
 
-      - name: Upload artifact
+          # Create empty placeholder folders
+          foreach ($d in @("input", "reference", "output", "backups", "logs")) {
+              New-Item -ItemType Directory -Force "$pkg\$d"
+              Set-Content "$pkg\$d\.gitkeep" ""
+          }
+
+          # Zip it
+          Compress-Archive -Path "$pkg\*" `
+            -DestinationPath "dist\rf_ticket_tracker_windows.zip" -Force
+
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rf_ticket_tracker_win
-          path: dist/rf_ticket_tracker_win.zip
+          name: rf_ticket_tracker_windows
+          path: dist/rf_ticket_tracker_windows.zip
+          retention-days: 30
 
-  create-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-linux, build-windows]
+# ── Linux build ───────────────────────────────────────────────────────────────
+  build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system dependencies (matplotlib needs these)
+        run: sudo apt-get install -y libfreetype6-dev libpng-dev pkg-config
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build Linux executable
+        run: pyinstaller rf_tracker.spec
+
+      - name: Package distribution
+        run: |
+          PKG="dist/rf_ticket_tracker_linux"
+          mkdir -p "$PKG"
+          cp dist/rf_ticket_tracker "$PKG/"
+          cp rf_config.json         "$PKG/"
+          cp scripts/LANCER.sh      "$PKG/"
+          cp README_FR.txt          "$PKG/"
+          chmod +x "$PKG/LANCER.sh" "$PKG/rf_ticket_tracker"
+
+          for d in input reference output backups logs; do
+            mkdir -p "$PKG/$d"
+            touch "$PKG/$d/.gitkeep"
+          done
+
+          cd dist && tar -czf rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rf_ticket_tracker_linux
+          path: dist/rf_ticket_tracker_linux.tar.gz
+          retention-days: 30
+
+# ── Create GitHub Release (only on version tags) ──────────────────────────────
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rf_ticket_tracker_windows
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
         with:
           name: rf_ticket_tracker_linux
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: rf_ticket_tracker_win
-
-      - name: Create Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            rf_ticket_tracker_windows.zip
             rf_ticket_tracker_linux.tar.gz
-            rf_ticket_tracker_win.zip
           generate_release_notes: true
+          body: |
+            ## RF Ticket Tracker — ${{ github.ref_name }}
+
+            ### Téléchargements / Downloads
+            | Plateforme | Fichier |
+            |------------|---------|
+            | Windows    | `rf_ticket_tracker_windows.zip` |
+            | Linux      | `rf_ticket_tracker_linux.tar.gz` |
+
+            ### Instructions d'installation (Windows)
+            1. Télécharger et extraire `rf_ticket_tracker_windows.zip`
+            2. Placer les fichiers `.xlsx` hebdomadaires dans le dossier `input/`
+            3. Placer `Data SD_Plan d'été.xlsx` et `Alarm_Keywords_Matching.xlsx` dans `reference/`
+            4. Double-cliquer sur `rf_ticket_tracker.exe`
+
+            Les sauvegardes automatiques sont créées dans `backups/` à chaque exécution.

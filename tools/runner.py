@@ -1,0 +1,282 @@
+"""
+runner.py — Production-safe pipeline orchestrator for RF Ticket Tracker.
+
+Responsibilities:
+  1. Pre-flight validation of all inputs
+  2. Input backup before any processing
+  3. Run process_tickets → export_presta_tickets → generate_charts
+  4. Atomic output writes (.tmp → rename)
+  5. Output backup after success
+  6. Clear French/English error messages on failure
+
+All exceptions are caught, logged, and re-raised as UserFacingError
+so the GUI or CLI can display a clean message without a traceback.
+"""
+
+import json
+import logging
+import os
+import shutil
+import sys
+import traceback
+from pathlib import Path
+from typing import Callable
+
+import openpyxl
+
+log = logging.getLogger(__name__)
+
+# ── French UI messages (shown to workers) ─────────────────────────────────────
+MSG = {
+    "preflight_missing": (
+        "❌ Fichier introuvable :\n  {path}\n\n"
+        "Vérifiez que ce fichier existe et n'a pas été déplacé."
+    ),
+    "preflight_corrupt": (
+        "❌ Fichier Excel invalide ou corrompu :\n  {path}\n\n"
+        "Essayez de le réouvrir dans Excel, d'enregistrer sous un nouveau nom,\n"
+        "puis relancez l'analyse."
+    ),
+    "preflight_no_weekly": (
+        "❌ Aucun fichier hebdomadaire (.xlsx) trouvé dans le dossier :\n  {folder}\n\n"
+        "Déposez les fichiers 'TT en cours Orange maroc SD DD_MM_YYYY.xlsx'\n"
+        "dans ce dossier et relancez."
+    ),
+    "processing_failed": (
+        "❌ Erreur pendant le traitement :\n  {detail}\n\n"
+        "Le fichier de sortie précédent n'a PAS été modifié.\n"
+        "Consultez le fichier journal dans backups/logs/ pour plus de détails."
+    ),
+    "success": (
+        "✅ Analyse terminée avec succès !\n\n"
+        "Rapport principal : {output}\n"
+        "Rapport presta   : {presta_dir}\n"
+        "Graphiques        : {charts_dir}"
+    ),
+}
+
+
+class UserFacingError(Exception):
+    """An error with a clean French message suitable for display to the user."""
+    pass
+
+
+# ── Pre-flight validation ──────────────────────────────────────────────────────
+
+def _assert_file(path: Path, label: str = ""):
+    """Raise UserFacingError if the file doesn't exist."""
+    if not path.exists():
+        raise UserFacingError(MSG["preflight_missing"].format(path=path))
+
+
+def _assert_xlsx(path: Path):
+    """Raise UserFacingError if the file cannot be opened as an xlsx."""
+    _assert_file(path)
+    try:
+        wb = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
+        wb.close()
+    except Exception:
+        raise UserFacingError(MSG["preflight_corrupt"].format(path=path))
+
+
+def preflight_check(
+    weekly_folder: Path,
+    data_file: Path,
+    keywords_file: Path,
+) -> list[Path]:
+    """
+    Validate all inputs before touching anything.
+    Returns the sorted list of weekly xlsx files found.
+    Raises UserFacingError on any problem.
+    """
+    log.info("Pre-flight check started")
+
+    _assert_xlsx(data_file)
+    log.info("  ✓ Data file: %s", data_file.name)
+
+    _assert_xlsx(keywords_file)
+    log.info("  ✓ Keywords file: %s", keywords_file.name)
+
+    weekly_files = sorted(
+        p for p in weekly_folder.glob("TT en cours*.xlsx")
+        if "(1)" not in p.name  # skip duplicates
+    )
+    if not weekly_files:
+        raise UserFacingError(MSG["preflight_no_weekly"].format(folder=weekly_folder))
+
+    for wf in weekly_files:
+        _assert_xlsx(wf)
+        log.info("  ✓ Weekly file: %s", wf.name)
+
+    log.info("Pre-flight check passed (%d weekly files)", len(weekly_files))
+    return weekly_files
+
+
+# ── Atomic write helper ────────────────────────────────────────────────────────
+
+def _atomic_rename(tmp_path: Path, final_path: Path):
+    """Move tmp_path → final_path atomically (cross-platform safe)."""
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        # On Windows, replace() is atomic within the same volume
+        tmp_path.replace(final_path)
+    else:
+        os.rename(tmp_path, final_path)
+
+
+# ── Main pipeline ──────────────────────────────────────────────────────────────
+
+def run_pipeline(
+    weekly_folder: Path,
+    data_file: Path,
+    keywords_file: Path,
+    output_dir: Path,
+    backup_dir: Path,
+    max_backups: int = 30,
+    progress_cb: Callable[[str, int], None] | None = None,
+    reference_file: Path | None = None,
+):
+    """
+    Full production pipeline with backups, atomic writes, and error recovery.
+
+    progress_cb(message: str, percent: int) — called at each stage for GUI updates.
+    """
+    def _progress(msg: str, pct: int):
+        log.info("[%d%%] %s", pct, msg)
+        if progress_cb:
+            progress_cb(msg, pct)
+
+    # ── 0. Setup backup manager ──────────────────────────────────────────────
+    from tools.backup import BackupManager
+    bm = BackupManager(backup_dir, max_backups=max_backups)
+
+    # ── 1. Pre-flight ────────────────────────────────────────────────────────
+    _progress("Vérification des fichiers d'entrée…", 0)
+    try:
+        weekly_files = preflight_check(weekly_folder, data_file, keywords_file)
+    except UserFacingError:
+        raise
+    except Exception as e:
+        log.exception("Unexpected error during pre-flight")
+        raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
+
+    # ── 2. Backup inputs ─────────────────────────────────────────────────────
+    _progress("Sauvegarde des fichiers d'entrée…", 5)
+    all_inputs = list(weekly_files) + [data_file, keywords_file]
+    if reference_file and reference_file.exists():
+        all_inputs.append(reference_file)
+    bm.backup_inputs(*all_inputs)
+
+    # ── 3. Process tickets ───────────────────────────────────────────────────
+    _progress("Calcul des backlogs hebdomadaires…", 15)
+    try:
+        sys.path.insert(0, str(Path(__file__).parent))
+        from tools.process_tickets import (
+            load_reference, load_keywords, AlarmClassifier,
+            load_week_tickets, compute_stats, write_output,
+        )
+
+        presta_crit, tmc_crit, tmc_nc = load_reference(str(data_file))
+        keywords = load_keywords(str(keywords_file))
+        classifier = AlarmClassifier(presta_crit, tmc_crit, tmc_nc, keywords)
+
+        weeks_data = []
+        for i, wf in enumerate(weekly_files):
+            week_label = f"W{23 + i}"
+            _progress(f"Chargement {wf.name}…", 15 + int(40 * i / len(weekly_files)))
+            ticket_map = load_week_tickets(str(wf), classifier, week_label)
+            weeks_data.append((week_label, ticket_map))
+
+        _progress("Calcul des statistiques…", 55)
+        results = compute_stats(weeks_data)
+
+    except UserFacingError:
+        raise
+    except Exception as e:
+        log.exception("Error during process_tickets")
+        raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
+
+    # ── 4. Write main output atomically ─────────────────────────────────────
+    _progress("Écriture du rapport principal…", 60)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    main_out = output_dir / "Update_Status_output.xlsx"
+    main_tmp = main_out.with_suffix(".tmp.xlsx")
+    try:
+        write_output(results, str(main_tmp))
+        _atomic_rename(main_tmp, main_out)
+        log.info("Main output written: %s", main_out)
+    except Exception as e:
+        main_tmp.unlink(missing_ok=True)
+        log.exception("Error writing main output")
+        raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
+
+    # ── 5. Export per-presta Excel files ────────────────────────────────────
+    _progress("Génération des fichiers presta…", 65)
+    presta_dir = output_dir / "output_presta"
+    presta_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        from tools.export_presta_tickets import (
+            load_site_info, AlarmClassifier as _AC,
+            extract_tickets, write_presta_excel, PRESTA_LIST,
+        )
+        site_info = load_site_info(str(data_file))
+
+        all_weeks = []
+        for i, wf in enumerate(weekly_files):
+            label = f"W{23 + i} {wf.stem[-5:].replace('_', '-')}"
+            tickets = extract_tickets(str(wf), classifier, site_info)
+            all_weeks.append((label, tickets))
+
+        for presta in PRESTA_LIST:
+            weeks_for_presta = [
+                (lbl, [t for t in tickets if t["presta"] == presta])
+                for lbl, tickets in all_weeks
+            ]
+            write_presta_excel(presta, weeks_for_presta, str(presta_dir))
+
+    except Exception as e:
+        log.exception("Error during presta export")
+        raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
+
+    # ── 6. Generate charts ───────────────────────────────────────────────────
+    _progress("Génération des graphiques…", 80)
+    charts_dir = output_dir / "output_charts"
+    charts_dir.mkdir(parents=True, exist_ok=True)
+
+    # Write debug_tickets.json (needed by generate_charts)
+    debug_path = output_dir / "debug_tickets.json"
+    debug_tmp  = debug_path.with_suffix(".tmp.json")
+    try:
+        debug_data = {}
+        for week_label, ticket_map in weeks_data:
+            debug_data[week_label] = {
+                tid: info for tid, info in ticket_map.items()
+            }
+        debug_tmp.write_text(
+            json.dumps(debug_data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        _atomic_rename(debug_tmp, debug_path)
+
+        from tools.generate_charts import build_all_charts
+        build_all_charts(str(debug_path), str(charts_dir))
+    except Exception as e:
+        debug_tmp.unlink(missing_ok=True)
+        log.warning("Chart generation failed (non-fatal): %s", e)
+        # Charts are nice-to-have — don't abort the whole run for this
+
+    # ── 7. Backup outputs ────────────────────────────────────────────────────
+    _progress("Sauvegarde des résultats…", 95)
+    output_files = [main_out, debug_path] + \
+                   list(presta_dir.glob("*.xlsx")) + \
+                   list(charts_dir.glob("*.xlsx")) + \
+                   list(charts_dir.glob("*.png"))
+    bm.backup_outputs(*output_files)
+
+    _progress("Terminé !", 100)
+
+    return {
+        "output": str(main_out),
+        "presta_dir": str(presta_dir),
+        "charts_dir": str(charts_dir),
+        "weeks": len(weekly_files),
+    }

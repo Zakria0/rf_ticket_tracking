@@ -1,11 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# PyInstaller build artifacts
 build/
+dist/
+*.spec.bak
+
+# Local outputs (never commit generated reports)
+output/
+output_presta/
+output_charts/
+Update_Status_output.xlsx
+debug_tickets.json
+
+# Backups (local only — stay on the machine)
+backups/
+logs/
+
+# Raw data files (confidential — never push to GitHub)
 *.xlsx
-stats.json
+*.xls
+Traitement des TTs SD/
+
+# OS junk
 .DS_Store
+Thumbs.db
 *.swp
 *.swo
 *~
+
+# IDE
 .vscode/
 .idea/
-dist/
-output/
+
+# Virtual environment
+venv/
+.venv/
+env/

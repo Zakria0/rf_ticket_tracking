@@ -1,36 +1,39 @@
 @echo off
-REM RFTicketTracker - LANCER.bat
-REM Double-click this file to run the weekly ticket tracking report.
+REM RF Ticket Tracker — LANCER.bat
+REM Double-cliquez ici pour lancer l'analyse (mode ligne de commande).
 
 cd /d "%~dp0"
 
-echo ========================================
-echo   RFTicketTracker - Weekly Report
-echo ========================================
+echo ============================================
+echo   RF Ticket Tracker — Analyse hebdomadaire
+echo   Orange Maroc ^| Reseau Radio SD
+echo ============================================
 echo.
 
 if not exist "rf_ticket_tracker.exe" (
-    echo ERROR: rf_ticket_tracker.exe not found in this directory.
-    echo Make sure you extracted all files from the zip.
+    echo [ERREUR] rf_ticket_tracker.exe introuvable dans ce dossier.
+    echo Assurez-vous d'avoir extrait TOUS les fichiers du .zip.
+    echo.
     pause
     exit /b 1
 )
 
-echo Running ticket analysis...
+echo Lancement de l'analyse...
 echo.
 
-rf_ticket_tracker.exe --input-dir input
+rf_ticket_tracker.exe --input-dir input --output-dir output
+
 if %ERRORLEVEL% NEQ 0 (
     echo.
-    echo ERROR: The tool encountered a problem. See above for details.
+    echo [ERREUR] L'analyse a echoue.  Voir ci-dessus pour les details.
+    echo Consultez egalement : backups\logs\
+    echo.
     pause
     exit /b %ERRORLEVEL%
 )
 
 echo.
-echo Report generated in: output\Update_Status_output.xlsx
-echo.
-echo ========================================
-echo   Done!
-echo ========================================
+echo ============================================
+echo   Termine !  Rapports dans : output\
+echo ============================================
 pause
