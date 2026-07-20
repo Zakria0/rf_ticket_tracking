@@ -3,22 +3,22 @@ name: Build & Release — RF Ticket Tracker
 on:
   push:
     branches: [main, master]
-    tags: ['v*']
+    tags: ["v*"]
   pull_request:
     branches: [main, master]
   # Allow manually triggering a release from the GitHub UI
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create a GitHub Release after building?'
+        description: "Create a GitHub Release after building?"
         required: true
-        default: 'false'
+        default: "false"
         type: choice
-        options: ['true', 'false']
+        options: ["true", "false"]
       release_tag:
-        description: 'Release tag (e.g. v1.0.0) — only used when create_release=true'
+        description: "Release tag (e.g. v1.0.0) — only used when create_release=true"
         required: false
-        default: 'v1.0.0'
+        default: "v1.0.0"
 
 # ── Windows build ──────────────────────────────────────────────────────────────
 jobs:
@@ -27,10 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4.2.2
 
-      - name: Set up Python 3.10
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.14"
           cache: "pip"
 
       - name: Install dependencies
@@ -69,16 +69,16 @@ jobs:
           path: dist/rf_ticket_tracker_windows.zip
           retention-days: 30
 
-# ── Linux build ────────────────────────────────────────────────────────────────
+  # ── Linux build ────────────────────────────────────────────────────────────────
   build-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4.2.2
 
-      - name: Set up Python 3.10
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5.6.0
         with:
-          python-version: "3.10"
+          python-version: "3.14"
           cache: "pip"
 
       - name: Install system dependencies (matplotlib needs these)
@@ -117,9 +117,9 @@ jobs:
           path: dist/rf_ticket_tracker_linux.tar.gz
           retention-days: 30
 
-# ── Create GitHub Release ──────────────────────────────────────────────────────
-# Runs when:  (a) a v* tag is pushed, OR
-#             (b) workflow_dispatch with create_release=true
+  # ── Create GitHub Release ──────────────────────────────────────────────────────
+  # Runs when:  (a) a v* tag is pushed, OR
+  #             (b) workflow_dispatch with create_release=true
   release:
     if: |
       startsWith(github.ref, 'refs/tags/v') ||
