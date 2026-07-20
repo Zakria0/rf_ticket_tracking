@@ -63,7 +63,7 @@ class UserFacingError(Exception):
 
 # ── Pre-flight validation ──────────────────────────────────────────────────────
 
-def _assert_file(path: Path, label: str = ""):
+def _assert_file(path: Path):
     """Raise UserFacingError if the file doesn't exist."""
     if not path.exists():
         raise UserFacingError(MSG["preflight_missing"].format(path=path))
@@ -83,10 +83,10 @@ def preflight_check(
     weekly_folder: Path,
     data_file: Path,
     keywords_file: Path,
-) -> list[Path]:
+) -> list:
     """
     Validate all inputs before touching anything.
-    Returns the sorted list of weekly xlsx files found.
+    Returns the sorted list of weekly xlsx Paths found.
     Raises UserFacingError on any problem.
     """
     log.info("Pre-flight check started")
@@ -99,7 +99,7 @@ def preflight_check(
 
     weekly_files = sorted(
         p for p in weekly_folder.glob("TT en cours*.xlsx")
-        if "(1)" not in p.name  # skip duplicates
+        if "(1)" not in p.name  # skip auto-generated duplicates
     )
     if not weekly_files:
         raise UserFacingError(MSG["preflight_no_weekly"].format(folder=weekly_folder))
@@ -118,10 +118,9 @@ def _atomic_rename(tmp_path: Path, final_path: Path):
     """Move tmp_path → final_path atomically (cross-platform safe)."""
     final_path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        # On Windows, replace() is atomic within the same volume
         tmp_path.replace(final_path)
     else:
-        os.rename(tmp_path, final_path)
+        os.rename(str(tmp_path), str(final_path))
 
 
 # ── Main pipeline ──────────────────────────────────────────────────────────────
@@ -133,7 +132,7 @@ def run_pipeline(
     output_dir: Path,
     backup_dir: Path,
     max_backups: int = 30,
-    progress_cb: Callable[[str, int], None] | None = None,
+    progress_cb: Callable | None = None,
     reference_file: Path | None = None,
 ):
     """
@@ -167,25 +166,31 @@ def run_pipeline(
         all_inputs.append(reference_file)
     bm.backup_inputs(*all_inputs)
 
-    # ── 3. Process tickets ───────────────────────────────────────────────────
+    # ── 3. Process tickets (mirrors process_tickets.main() exactly) ──────────
     _progress("Calcul des backlogs hebdomadaires…", 15)
     try:
-        sys.path.insert(0, str(Path(__file__).parent))
+        # Import exactly what process_tickets.main() uses
         from tools.process_tickets import (
             load_reference, load_keywords, AlarmClassifier,
-            load_week_tickets, compute_stats, write_output,
+            load_week_tickets, extract_week, compute_stats, write_output,
         )
 
         presta_crit, tmc_crit, tmc_nc = load_reference(str(data_file))
         keywords = load_keywords(str(keywords_file))
         classifier = AlarmClassifier(presta_crit, tmc_crit, tmc_nc, keywords)
 
+        # Build weeks_data exactly as process_tickets.main() does:
+        # weeks_data = [(week_label, ticket_map), ...]
         weeks_data = []
+        n = len(weekly_files)
         for i, wf in enumerate(weekly_files):
-            week_label = f"W{23 + i}"
-            _progress(f"Chargement {wf.name}…", 15 + int(40 * i / len(weekly_files)))
-            ticket_map = load_week_tickets(str(wf), classifier, week_label)
+            week_label = extract_week(str(wf))   # e.g. "W23", "W24", ...
+            _progress(f"Chargement {wf.name}…", 15 + int(40 * i / n))
+            ticket_map = load_week_tickets(str(wf), classifier)   # 2 args only
             weeks_data.append((week_label, ticket_map))
+
+        # Sort by week number (ascending) — matches process_tickets.main()
+        weeks_data.sort(key=lambda x: int(x[0][1:]) if x[0][1:].isdigit() else 0)
 
         _progress("Calcul des statistiques…", 55)
         results = compute_stats(weeks_data)
@@ -210,20 +215,39 @@ def run_pipeline(
         log.exception("Error writing main output")
         raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
 
-    # ── 5. Export per-presta Excel files ────────────────────────────────────
+    # ── 5. Write debug_tickets.json atomically ───────────────────────────────
+    # Format: json.dump(results, ...) — a list of per-week stat dicts.
+    # This is exactly what process_tickets.py --debug-tickets writes,
+    # and exactly what generate_charts.py load() reads.
+    _progress("Écriture du fichier de données JSON…", 62)
+    debug_path = output_dir / "debug_tickets.json"
+    debug_tmp  = debug_path.with_suffix(".tmp.json")
+    try:
+        debug_tmp.write_text(
+            json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        _atomic_rename(debug_tmp, debug_path)
+        log.info("debug_tickets.json written: %s", debug_path)
+    except Exception as e:
+        debug_tmp.unlink(missing_ok=True)
+        log.warning("Could not write debug_tickets.json (non-fatal): %s", e)
+
+    # ── 6. Export per-presta Excel files ────────────────────────────────────
     _progress("Génération des fichiers presta…", 65)
     presta_dir = output_dir / "output_presta"
     presta_dir.mkdir(parents=True, exist_ok=True)
     try:
         from tools.export_presta_tickets import (
-            load_site_info, AlarmClassifier as _AC,
-            extract_tickets, write_presta_excel, PRESTA_LIST,
+            load_site_info, extract_tickets, write_presta_excel, PRESTA_LIST,
         )
         site_info = load_site_info(str(data_file))
 
         all_weeks = []
         for i, wf in enumerate(weekly_files):
-            label = f"W{23 + i} {wf.stem[-5:].replace('_', '-')}"
+            # Build the display label matching export_presta_tickets convention
+            import re as _re
+            m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', wf.name)
+            label = f"W{23 + i} {m.group(1)}-{m.group(2)}" if m else f"W{23 + i}"
             tickets = extract_tickets(str(wf), classifier, site_info)
             all_weeks.append((label, tickets))
 
@@ -238,33 +262,44 @@ def run_pipeline(
         log.exception("Error during presta export")
         raise UserFacingError(MSG["processing_failed"].format(detail=str(e))) from e
 
-    # ── 6. Generate charts ───────────────────────────────────────────────────
+    # ── 7. Generate charts ───────────────────────────────────────────────────
     _progress("Génération des graphiques…", 80)
     charts_dir = output_dir / "output_charts"
     charts_dir.mkdir(parents=True, exist_ok=True)
 
-    # Write debug_tickets.json (needed by generate_charts)
-    debug_path = output_dir / "debug_tickets.json"
-    debug_tmp  = debug_path.with_suffix(".tmp.json")
     try:
-        debug_data = {}
-        for week_label, ticket_map in weeks_data:
-            debug_data[week_label] = {
-                tid: info for tid, info in ticket_map.items()
-            }
-        debug_tmp.write_text(
-            json.dumps(debug_data, ensure_ascii=False, indent=2), encoding="utf-8"
+        # generate_charts.py's main() reads the JSON file and produces PNGs + Excel.
+        # We call its internal functions directly to avoid subprocess overhead.
+        from tools.generate_charts import (
+            load as charts_load,
+            chart_backlog_per_presta,
+            chart_waterfall_per_presta,
+            chart_crit_split_per_presta,
+            chart_comparison,
+            chart_resolution,
+            chart_heatmap,
+            build_excel,
+            PRESTA,
         )
-        _atomic_rename(debug_tmp, debug_path)
+        weeks_c, bl, inn, out = charts_load(str(debug_path))
+        log.info("Charts: weeks=%s", weeks_c)
 
-        from tools.generate_charts import build_all_charts
-        build_all_charts(str(debug_path), str(charts_dir))
+        paths = []
+        for p in PRESTA:
+            paths.append(chart_backlog_per_presta(p, weeks_c, bl, str(charts_dir)))
+            paths.append(chart_waterfall_per_presta(p, weeks_c, bl, inn, out, str(charts_dir)))
+            paths.append(chart_crit_split_per_presta(p, weeks_c, bl, str(charts_dir)))
+        paths.append(chart_comparison(weeks_c, bl, str(charts_dir)))
+        paths.append(chart_resolution(weeks_c, inn, out, str(charts_dir)))
+        paths.append(chart_heatmap(weeks_c, bl, str(charts_dir)))
+        build_excel(paths, str(charts_dir))
+        log.info("Charts generated: %d files", len(paths))
+
     except Exception as e:
-        debug_tmp.unlink(missing_ok=True)
-        log.warning("Chart generation failed (non-fatal): %s", e)
+        log.warning("Chart generation failed (non-fatal): %s", e, exc_info=True)
         # Charts are nice-to-have — don't abort the whole run for this
 
-    # ── 7. Backup outputs ────────────────────────────────────────────────────
+    # ── 8. Backup outputs ────────────────────────────────────────────────────
     _progress("Sauvegarde des résultats…", 95)
     output_files = [main_out, debug_path] + \
                    list(presta_dir.glob("*.xlsx")) + \
@@ -275,8 +310,8 @@ def run_pipeline(
     _progress("Terminé !", 100)
 
     return {
-        "output": str(main_out),
+        "output":     str(main_out),
         "presta_dir": str(presta_dir),
         "charts_dir": str(charts_dir),
-        "weeks": len(weekly_files),
+        "weeks":      len(weekly_files),
     }
