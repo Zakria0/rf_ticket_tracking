@@ -81,7 +81,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=True,
-    upx=True,          # compress if UPX is available
+    upx=False,         # Disabled: UPX often corrupts python3.dll on Windows
     upx_exclude=[],
     runtime_tmpdir=None,
     # On Windows: no console window (GUI app).
