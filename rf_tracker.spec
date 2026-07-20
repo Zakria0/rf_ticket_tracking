@@ -21,6 +21,13 @@ a = Analysis(
         "openpyxl.reader.excel",
         "openpyxl.reader.strings",
         "openpyxl.writer.excel",
+        # xml is required by openpyxl — must NOT be excluded
+        "xml",
+        "xml.etree",
+        "xml.etree.ElementTree",
+        "xml.etree.cElementTree",
+        "xml.dom",
+        "xml.dom.minidom",
         # matplotlib backends
         "matplotlib.backends.backend_agg",
         "matplotlib.backends.backend_pdf",
@@ -41,7 +48,7 @@ a = Analysis(
         "setuptools",
         "distutils",
         "email",
-        "xml",
+        # xml is intentionally NOT excluded — openpyxl depends on xml.etree
         "xmlrpc",
         "http.server",
         "ftplib",
