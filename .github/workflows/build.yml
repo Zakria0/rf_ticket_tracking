@@ -6,16 +6,29 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main, master]
+  # Allow manually triggering a release from the GitHub UI
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create a GitHub Release after building?'
+        required: true
+        default: 'false'
+        type: choice
+        options: ['true', 'false']
+      release_tag:
+        description: 'Release tag (e.g. v1.0.0) — only used when create_release=true'
+        required: false
+        default: 'v1.0.0'
 
-# ── Windows build ─────────────────────────────────────────────────────────────
+# ── Windows build ──────────────────────────────────────────────────────────────
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v5.6.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -47,20 +60,20 @@ jobs:
             -DestinationPath "dist\rf_ticket_tracker_windows.zip" -Force
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rf_ticket_tracker_windows
           path: dist/rf_ticket_tracker_windows.zip
           retention-days: 30
 
-# ── Linux build ───────────────────────────────────────────────────────────────
+# ── Linux build ────────────────────────────────────────────────────────────────
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v5.6.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -92,39 +105,53 @@ jobs:
           cd dist && tar -czf rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: rf_ticket_tracker_linux
           path: dist/rf_ticket_tracker_linux.tar.gz
           retention-days: 30
 
-# ── Create GitHub Release (only on version tags) ──────────────────────────────
+# ── Create GitHub Release ──────────────────────────────────────────────────────
+# Runs when:  (a) a v* tag is pushed, OR
+#             (b) workflow_dispatch with create_release=true
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: |
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
     needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.3.0
         with:
           name: rf_ticket_tracker_windows
 
       - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.3.0
         with:
           name: rf_ticket_tracker_linux
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "name=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          else
+            echo "name=${{ github.event.inputs.release_tag }}" >> $GITHUB_OUTPUT
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.tag.outputs.name }}
           files: |
             rf_ticket_tracker_windows.zip
             rf_ticket_tracker_linux.tar.gz
           generate_release_notes: true
           body: |
-            ## RF Ticket Tracker — ${{ github.ref_name }}
+            ## RF Ticket Tracker — ${{ steps.tag.outputs.name }}
 
             ### Téléchargements / Downloads
             | Plateforme | Fichier |
