@@ -235,32 +235,47 @@ def run_pipeline(
         debug_tmp.unlink(missing_ok=True)
         log.warning("Could not write debug_tickets.json (non-fatal): %s", e)
 
-    # ── 6. Export per-presta Excel files ────────────────────────────────────
+    # ── 6. Export per-presta Excel files (one folder per date) ─────────────
     _progress("Génération des fichiers presta…", 65)
     presta_dir = output_dir / "output_presta"
     presta_dir.mkdir(parents=True, exist_ok=True)
     try:
+        import re as _re
         from tools.export_presta_tickets import (
             load_site_info, extract_tickets, write_presta_excel, PRESTA_LIST,
         )
+        from tools.process_tickets import extract_date_from_filename
+
         site_info = load_site_info(str(data_file))
 
-        all_weeks = []
         for wf in weekly_files:
-            # Build the display label matching export_presta_tickets convention (e.g. W23 08-06)
-            import re as _re
-            week_label = extract_week(str(wf))
-            m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', wf.name)
-            label = f"{week_label} {m.group(1)}-{m.group(2)}" if m else week_label
-            tickets = extract_tickets(str(wf), classifier, site_info)
-            all_weeks.append((label, tickets))
+            # ── Determine YYYY-MM-DD folder name ────────────────────────────
+            d = extract_date_from_filename(str(wf))
+            if d:
+                folder_name = d.strftime('%Y-%m-%d')
+            else:
+                m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', wf.name)
+                folder_name = (
+                    f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else wf.stem
+                )
 
-        for presta in PRESTA_LIST:
-            weeks_for_presta = [
-                (lbl, [t for t in tickets if t["presta"] == presta])
-                for lbl, tickets in all_weeks
-            ]
-            write_presta_excel(presta, weeks_for_presta, str(presta_dir))
+            # ── Sheet label e.g. "W23 08-06" ────────────────────────────────
+            week_lbl = extract_week(str(wf))
+            m2 = _re.search(r'(\d{2})_(\d{2})_(\d{4})', wf.name)
+            sheet_name = (
+                f"{week_lbl} {m2.group(1)}-{m2.group(2)}" if m2 else week_lbl
+            )
+
+            # ── Extract & write ──────────────────────────────────────────────
+            week_dir = presta_dir / folder_name
+            tickets  = extract_tickets(str(wf), classifier, site_info)
+            log.info("Presta export %s → %s (%d tickets)",
+                     wf.name, week_dir, len(tickets))
+            for presta in PRESTA_LIST:
+                presta_tickets = [t for t in tickets if t["presta"] == presta]
+                write_presta_excel(
+                    presta, presta_tickets, str(week_dir), sheet_name=sheet_name
+                )
 
     except Exception as e:
         log.exception("Error during presta export")
@@ -306,7 +321,7 @@ def run_pipeline(
     # ── 8. Backup outputs ────────────────────────────────────────────────────
     _progress("Sauvegarde des résultats…", 95)
     output_files = [main_out, debug_path] + \
-                   list(presta_dir.glob("*.xlsx")) + \
+                   list(presta_dir.rglob("*.xlsx")) + \
                    list(charts_dir.glob("*.xlsx")) + \
                    list(charts_dir.glob("*.png"))
     bm.backup_outputs(*output_files)

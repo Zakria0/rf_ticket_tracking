@@ -657,16 +657,23 @@ def extract_date_from_filename(filepath: str):
 
 def extract_week(filepath: str) -> str:
     """
-    Extract week label from filename like 'TT en cours ... DD_MM_YYYY.xlsx'.
+    Extract Orange-internal week label from filename like 'TT en cours ... DD_MM_YYYY.xlsx'.
     Returns e.g. 'W23'.
 
-    The reference file uses week numbers that are ISO_week - 1 (i.e. the Orange
-    Maroc internal week numbering starts one week earlier than ISO).
+    Orange internal week = ISO week - 1.
+    Edge case: if the date falls in ISO week 1 (e.g. Jan 1-3 of a new year),
+    iso_week - 1 = 0 which is invalid.  In that case we return the last week
+    of the previous year (W52 or W53 depending on the year).
     """
+    import datetime as _dt
     d = extract_date_from_filename(filepath)
     if d is None:
         return 'W??'
-    iso_week = d.isocalendar()[1]
+    iso_year, iso_week, _ = d.isocalendar()
+    if iso_week == 1:
+        # Dec 28 is always in the last ISO week of its year
+        last_week = _dt.date(iso_year - 1, 12, 28).isocalendar()[1]
+        return f"W{last_week}"
     return f"W{iso_week - 1}"
 
 

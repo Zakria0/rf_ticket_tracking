@@ -48,17 +48,34 @@ EDS_TO_INT    = {str(k): k for k in TARGET_EDS}   # '504119' -> 504119
 TMC_EDS       = 504022
 
 
-def normalize_site_code(site: str) -> str:
+def normalize_site_code(raw: str) -> str:
     """
-    Strip one leading zero from a 4-digit numeric suffix.
-    Examples: ASI0071 → ASI071, FNI0007 → FNI007, AGA1004 → AGA1004 (unchanged)
-    Mirrors the Site_traité column computed by the analyst in Feuil3.
+    Normalize a raw site code from any sheet format.
+
+    Steps (applied in order):
+      1. Strip whitespace.
+      2. Split on the first '_' — discards any trailing suffix
+         regardless of format (_OCC_, _BTS_, _CASS_, _SITE_, …).
+      3. Strip one leading zero from a 4-digit numeric suffix
+         (e.g. CAS0123 → CAS123, TNZ0071 → TNZ071).
+      4. Uppercase.
+
+    Examples:
+        "TNZ123_OCC_CASA" → "TNZ123"
+        "ASI0071_BTS_504" → "ASI071"
+        "CAS0123"         → "CAS123"
+        "AGA1004"         → "AGA1004"   (no leading zero before 3 digits)
+        "TNZ123"          → "TNZ123"
     """
     import re as _re
-    m = _re.match(r'^([A-Za-z]+)(0)(\d{3})$', site.strip())
-    if m:
-        return m.group(1) + m.group(3)
-    return site.strip()
+    s = str(raw).strip()
+    if not s or s.lower() == 'none':
+        return ''
+    # Step 1: discard any suffix after the first underscore
+    s = s.split('_')[0]
+    # Step 2: strip one leading zero before exactly 3 trailing digits
+    s = _re.sub(r'^([A-Za-z]+)0(\d{3})$', r'\1\2', s)
+    return s.upper()
 
 COLUMNS = [
     'N° Ticket',
@@ -283,9 +300,7 @@ def extract_tickets_rapport3(wb, classifier, site_info: dict) -> list[dict]:
         presta = EDS_TO_PRESTA[eds_id]
 
         site_raw = str(row[site_col]).strip() if site_col < len(row) and row[site_col] is not None else ''
-        site = normalize_site_code(
-            _re.sub(r'_BTS_\d+$', '', site_raw, flags=_re.IGNORECASE).strip()
-        )
+        site = normalize_site_code(site_raw)  # handles any _SUFFIX_ and leading zeros
         date   = _safe_date(row[date_col]) if date_col < len(row) else None
         action = str(row[act_col]).strip() if act_col < len(row) and row[act_col] is not None else ''
 
@@ -368,14 +383,23 @@ def _thin_border():
 
 def write_presta_excel(
     presta: str,
-    weeks_tickets: list[tuple[str, list[dict]]],
+    tickets: list,
     outdir: str,
-):
+    sheet_name: str = "Tickets",
+) -> str:
     """
-    Creates one workbook per presta with one sheet per week.
+    Write a single Excel file for one presta covering one week's tickets.
 
-    weeks_tickets: list of (week_label, [ticket_dicts filtered to this presta])
+    Args:
+        presta:     Prestataire name (BTScom, Nomatis, Circet)
+        tickets:    List of ticket dicts for this presta and this week
+        outdir:     Destination directory (will be created if absent)
+        sheet_name: Name of the single worksheet (e.g. "W23 08-06")
+
+    Returns:
+        Absolute path of the saved file.
     """
+    os.makedirs(outdir, exist_ok=True)
     color = PRESTA_COLORS[presta]
     hdr_font, hdr_fill, hdr_align = _make_header_style(color)
     thin = _thin_border()
@@ -383,58 +407,54 @@ def write_presta_excel(
     date_fmt = 'DD/MM/YYYY'
 
     wb_out = openpyxl.Workbook()
-    wb_out.remove(wb_out.active)   # remove default sheet
+    wb_out.remove(wb_out.active)   # remove default blank sheet
 
-    for week_label, tickets in weeks_tickets:
-        ws = wb_out.create_sheet(title=week_label)
+    # Excel sheet names are limited to 31 characters
+    ws = wb_out.create_sheet(title=sheet_name[:31])
 
-        # --- Header row ---
-        ws.row_dimensions[1].height = 30
-        for col_idx, col_name in enumerate(COLUMNS, start=1):
-            cell = ws.cell(row=1, column=col_idx, value=col_name)
-            cell.font  = hdr_font
-            cell.fill  = hdr_fill
-            cell.alignment = hdr_align
-            cell.border = thin
+    # --- Header row ---
+    ws.row_dimensions[1].height = 30
+    for col_idx, col_name in enumerate(COLUMNS, start=1):
+        cell = ws.cell(row=1, column=col_idx, value=col_name)
+        cell.font      = hdr_font
+        cell.fill      = hdr_fill
+        cell.alignment = hdr_align
+        cell.border    = thin
 
-        # --- Data rows ---
-        for row_idx, t in enumerate(tickets, start=2):
-            ws.row_dimensions[row_idx].height = 18
-            values = [
-                t['tid'],
-                t['site'],
-                t['date'],
-                t['eds'],
-                t['action'],
-                t['crit'],
-                t['vip'],
-                t['plan'],
-            ]
-            for col_idx, val in enumerate(values, start=1):
-                cell = ws.cell(row=row_idx, column=col_idx, value=val)
-                cell.border = thin
-                cell.alignment = data_align
-                # Date formatting
-                if col_idx == 3 and isinstance(val, (datetime.datetime, datetime.date)):
-                    cell.number_format = date_fmt
-                # Colour Oui/Non cells
-                if col_idx in (6, 7, 8) and val == 'Oui':
-                    cell.fill = PatternFill('solid', fgColor='C6EFCE')  # light green
-                    cell.font = Font(color='276221')
+    # --- Data rows ---
+    for row_idx, t in enumerate(tickets, start=2):
+        ws.row_dimensions[row_idx].height = 18
+        values = [
+            t['tid'],
+            t['site'],
+            t['date'],
+            t['eds'],
+            t['action'],
+            t['crit'],
+            t['vip'],
+            t['plan'],
+        ]
+        for col_idx, val in enumerate(values, start=1):
+            cell = ws.cell(row=row_idx, column=col_idx, value=val)
+            cell.border    = thin
+            cell.alignment = data_align
+            if col_idx == 3 and isinstance(val, (datetime.datetime, datetime.date)):
+                cell.number_format = date_fmt
+            if col_idx in (6, 7, 8) and val == 'Oui':
+                cell.fill = PatternFill('solid', fgColor='C6EFCE')
+                cell.font = Font(color='276221')
 
-        # --- Column widths ---
-        col_widths = [16, 12, 16, 12, 45, 10, 8, 10]
-        for i, width in enumerate(col_widths, start=1):
-            ws.column_dimensions[get_column_letter(i)].width = width
+    # --- Column widths ---
+    col_widths = [16, 12, 16, 12, 45, 10, 8, 10]
+    for i, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
 
-        # Freeze header
-        ws.freeze_panes = 'A2'
-        # Auto-filter
-        ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}1"
+    ws.freeze_panes = 'A2'
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}1"
 
     out_path = os.path.join(outdir, f"TT_{presta}.xlsx")
     wb_out.save(out_path)
-    print(f"  ✓ Saved: {out_path}")
+    print(f"  ✓ Saved: {out_path}  ({len(tickets)} tickets)")
     return out_path
 
 
@@ -460,32 +480,49 @@ def main():
     # Load site info
     site_info = load_site_info(args.data)
 
-    # Determine week labels from filenames (DD_MM_YYYY → "WXX DD/MM")
-    def week_label(path: str, idx: int) -> str:
-        fname = os.path.basename(path)
-        import re
-        m = re.search(r'(\d{2})_(\d{2})_(\d{4})', fname)
+    import re as _re
+    import datetime as _dt
+
+    # Sort files chronologically by DD_MM_YYYY in filename
+    def _file_date(fp):
+        m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', os.path.basename(fp))
         if m:
-            dd, mm, yyyy = m.groups()
-            return f"W{23 + idx} {dd}-{mm}"
-        return f"W{23 + idx}"
+            try:
+                return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                pass
+        return _dt.date.max
+
+    input_files = sorted(args.input, key=_file_date)
 
     print("\n=== Extracting tickets from weekly files ===")
-    all_weeks: list[tuple[str, list[dict]]] = []
-    for idx, filepath in enumerate(args.input):
-        label = week_label(filepath, idx)
-        tickets = extract_tickets(filepath, classifier, site_info)
-        all_weeks.append((label, tickets))
+    for filepath in input_files:
+        fname = os.path.basename(filepath)
+        m = _re.search(r'(\d{2})_(\d{2})_(\d{4})', fname)
+        if m:
+            dd, mm, yyyy = m.groups()
+            date_str = f"{yyyy}-{mm}-{dd}"
+            try:
+                d = _dt.date(int(yyyy), int(mm), int(dd))
+                iso_year, iso_week, _ = d.isocalendar()
+                if iso_week == 1:
+                    # Year rollover: use last week of previous year
+                    last_w = _dt.date(iso_year - 1, 12, 28).isocalendar()[1]
+                    wlabel = f"W{last_w} {dd}-{mm}"
+                else:
+                    wlabel = f"W{iso_week - 1} {dd}-{mm}"
+            except ValueError:
+                wlabel = f"W?? {dd}-{mm}"
+        else:
+            date_str = fname
+            wlabel = fname
 
-    print("\n=== Writing per-presta Excel files ===")
-    for presta in PRESTA_LIST:
-        weeks_for_presta = [
-            (lbl, [t for t in tickets if t['presta'] == presta])
-            for lbl, tickets in all_weeks
-        ]
-        total = sum(len(t) for _, t in weeks_for_presta)
-        print(f"\n  {presta}: {total} total ticket-rows across {len(weeks_for_presta)} weeks")
-        write_presta_excel(presta, weeks_for_presta, args.outdir)
+        week_dir = os.path.join(args.outdir, date_str)
+        tickets = extract_tickets(filepath, classifier, site_info)
+        print(f"\n  → {week_dir}/  (label: {wlabel})")
+        for presta in PRESTA_LIST:
+            presta_tickets = [t for t in tickets if t['presta'] == presta]
+            write_presta_excel(presta, presta_tickets, week_dir, sheet_name=wlabel)
 
     print(f"\nDone. Files written to: {os.path.abspath(args.outdir)}/")
 
