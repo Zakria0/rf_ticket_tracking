@@ -1057,12 +1057,17 @@ def main():
     weeks_data = []
     for filepath in input_files:
         week = extract_week(filepath)
+        date = extract_date_from_filename(filepath)   # used for stable sort
         print(f"  {week} — {os.path.basename(filepath)}")
         ticket_map = load_week_tickets(filepath, classifier)
-        weeks_data.append((week, ticket_map))
+        weeks_data.append((week, ticket_map, date))
 
-    # Sort by week number (ascending)
-    weeks_data.sort(key=lambda x: int(x[0][1:]) if x[0][1:].isdigit() else 0)
+    # Sort by actual calendar date — NOT by week-number integer.
+    # Sorting by int(week[1:]) would place W1 of 2027 before W23 of 2026.
+    import datetime as _dt
+    weeks_data.sort(key=lambda x: x[2] or _dt.date.min)
+    # Strip the date out now that sorting is done
+    weeks_data = [(w, tm) for w, tm, _ in weeks_data]
 
     print("\n=== Computing stats ===")
     results = compute_stats(weeks_data)

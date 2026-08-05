@@ -182,18 +182,21 @@ def run_pipeline(
         keywords = load_keywords(str(keywords_file))
         classifier = AlarmClassifier(presta_crit, tmc_crit, tmc_nc, keywords)
 
-        # Build weeks_data exactly as process_tickets.main() does:
-        # weeks_data = [(week_label, ticket_map), ...]
+        # Build weeks_data [(week_label, ticket_map, calendar_date), ...]
         weeks_data = []
         n = len(weekly_files)
         for i, wf in enumerate(weekly_files):
-            week_label = extract_week(str(wf))   # e.g. "W23", "W24", ...
+            week_label = extract_week(str(wf))
+            cal_date   = extract_date_from_filename(str(wf))   # for stable sort
             _progress(f"Chargement {wf.name}…", 15 + int(40 * i / n))
-            ticket_map = load_week_tickets(str(wf), classifier)   # 2 args only
-            weeks_data.append((week_label, ticket_map))
+            ticket_map = load_week_tickets(str(wf), classifier)
+            weeks_data.append((week_label, ticket_map, cal_date))
 
-        # Sort by week number (ascending) — matches process_tickets.main()
-        weeks_data.sort(key=lambda x: int(x[0][1:]) if x[0][1:].isdigit() else 0)
+        # Sort by actual calendar date — NOT by week-number integer.
+        # int(W[1:]) would place W1 of 2027 before W23 of 2026.
+        import datetime as _dt
+        weeks_data.sort(key=lambda x: x[2] or _dt.date.min)
+        weeks_data = [(w, tm) for w, tm, _ in weeks_data]   # drop date sentinel
 
         _progress("Calcul des statistiques…", 55)
         results = compute_stats(weeks_data)

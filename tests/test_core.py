@@ -159,3 +159,21 @@ class TestChronologicalSort:
         )
         assert sorted_files[0].endswith("29_12_2026.xlsx")
         assert sorted_files[1].endswith("06_01_2027.xlsx")
+
+    def test_w1_next_year_appended_last(self):
+        """
+        W1 of 2027 must sort AFTER W52 of 2026, not before W23 of 2026.
+        This was the broken behaviour when sorting by int(week_label[1:]).
+        """
+        files = [
+            "TT en cours Orange maroc SD 08_06_2026.xlsx",   # W23
+            "TT en cours Orange maroc SD 29_12_2026.xlsx",   # W52
+            "TT en cours Orange maroc SD 05_01_2027.xlsx",   # W1 of 2027
+        ]
+        sorted_files = sorted(
+            files,
+            key=lambda f: extract_date_from_filename(f) or datetime.date.max
+        )
+        assert sorted_files[0].endswith("08_06_2026.xlsx")   # Jun 8 first
+        assert sorted_files[1].endswith("29_12_2026.xlsx")   # Dec 29 second
+        assert sorted_files[2].endswith("05_01_2027.xlsx")   # Jan 5 2027 last
