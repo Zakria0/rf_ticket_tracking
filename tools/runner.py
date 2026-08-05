@@ -175,7 +175,8 @@ def run_pipeline(
         # Import exactly what process_tickets.main() uses
         from tools.process_tickets import (
             load_reference, load_keywords, AlarmClassifier,
-            load_week_tickets, extract_week, compute_stats, write_output,
+            load_week_tickets, extract_week, extract_date_from_filename,
+            compute_stats, write_output,
         )
 
         presta_crit, tmc_crit, tmc_nc = load_reference(str(data_file))
