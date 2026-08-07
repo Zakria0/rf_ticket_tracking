@@ -58,16 +58,12 @@ TMC_CRIT_C = '#C0392B'
 TMC_NC_C   = '#2980B9'
 
 # ── Palette B: per-team weekly charts (single colour template) ─────────────────
-# Exact Excel Office-theme colour names → hex
-#   White, Background 1, 50%   → #D9D9D9  (50 % tint of white = light-medium grey)
-#   Olive Green, Accent 3      → #70AD47  (Office default Accent 3)
-#   Blue, Accent 1             → #4472C4  (Office default Accent 1)
-TEAM_BG     = '#D9D9D9'   # White, Background 1, 50 %
-TEAM_PANEL  = '#D9D9D9'   # same — seamless grey canvas
-TEAM_GRID   = '#A0A0A0'   # slightly darker grey for dotted guide lines
-TEAM_ORANGE = '#F97316'   # orange backlog (unchanged)
+TEAM_BG     = '#575757'   # Dark grey canvas #575757
+TEAM_PANEL  = '#575757'   # Seamless dark grey panel
+TEAM_GRID   = '#777777'   # Dotted horizontal guide lines
+TEAM_ORANGE = '#F97316'   # Orange backlog
 TEAM_IN     = '#70AD47'   # Olive Green, Accent 3
-TEAM_OUT    = '#4472C4'   # Blue, Accent 1
+TEAM_OUT    = '#5B9BD5'   # Brightened Blue Accent 1 for contrast on #575757
 
 PRESTA = ['BTScom', 'Nomatis', 'Circet']
 
@@ -89,7 +85,7 @@ def _light_ax(ax):
 def _team_ax(ax):
     """Grey background, dotted horizontal gridlines, no Y-axis."""
     ax.set_facecolor(TEAM_PANEL)
-    ax.tick_params(colors='#1A1A1A', labelsize=12, length=0)
+    ax.tick_params(colors='#FFFFFF', labelsize=12, length=0)
     for sp in ('left', 'right', 'top'):
         ax.spines[sp].set_visible(False)
     ax.spines['bottom'].set_color(TEAM_GRID)
@@ -452,19 +448,21 @@ def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
 
     # ── Common: x labels, legend, title ───────────────────────────────────────
     ax.set_xticks(x)
-    ax.set_xticklabels(weeks, color='#1A1A1A', fontsize=12, fontweight='bold')
+    ax.set_xticklabels(weeks, color='#FFFFFF', fontsize=12, fontweight='bold')
 
-    # Legend positioned horizontally centered above plot area to avoid ANY bar collision
-    ax.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.02),
-              ncol=3, frameon=True, facecolor=TEAM_BG, edgecolor=TEAM_GRID, fontsize=10)
-    ax.set_title(title, color='#1A1A1A', fontsize=13, fontweight='bold', pad=32)
+    leg = ax.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.02),
+                    ncol=3, frameon=True, facecolor=TEAM_BG, edgecolor=TEAM_GRID, fontsize=10)
+    for text in leg.get_texts():
+        text.set_color('#FFFFFF')
+
+    ax.set_title(title, color='#FFFFFF', fontsize=14, fontweight='bold', pad=32)
 
 
 def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
     """
     Version A — Standard scale.
     Orange backlog bar, green IN stacked on top, red OUT below zero.
-    Grey background, dotted horizontal gridlines.
+    Dark grey background #575757.
     """
     n  = len(weeks)
     x  = np.arange(n)
@@ -478,7 +476,7 @@ def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
     _team_ax(ax)
 
     _draw_team_weekly(ax, fig, x, bk, iv, ov,
-                      title=f'{presta}  —  Backlog hebdomadaire  ·  IN ▲ / OUT ▼  [Version A]',
+                      title=presta,
                       weeks=weeks, version='A')
 
     fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
@@ -490,7 +488,7 @@ def chart_team_weekly_zoom(presta, weeks, bl, inn, out, outdir):
     Version B — Zoom / A/B test.
     Y-axis scaled to IN/OUT values so movement is clearly visible.
     Backlog bar shown clipped (faded) with the real value labeled.
-    Same orange/grey colour template as Version A.
+    Same dark grey #575757 background as Version A.
     """
     n  = len(weeks)
     x  = np.arange(n)
@@ -504,7 +502,7 @@ def chart_team_weekly_zoom(presta, weeks, bl, inn, out, outdir):
     _team_ax(ax)
 
     _draw_team_weekly(ax, fig, x, bk, iv, ov,
-                      title=f'{presta}  —  Mouvement IN ▲ / OUT ▼  (Backlog en référence)  [Version B]',
+                      title=f'{presta} (Zoom)',
                       weeks=weeks, version='B')
 
     fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
