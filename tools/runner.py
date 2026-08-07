@@ -295,10 +295,12 @@ def run_pipeline(
         # We call its internal functions directly to avoid subprocess overhead.
         from tools.generate_charts import (
             load as charts_load,
-            chart_team_weekly,
             chart_lollipop_par_presta,
             chart_lollipop_agrege,
             chart_tmc_radio,
+            chart_tmc_radio_split,
+            chart_team_weekly,
+            chart_team_weekly_zoom,
             build_excel,
             PRESTA,
         )
@@ -306,17 +308,21 @@ def run_pipeline(
         log.info("Charts: weeks=%s", weeks_c)
 
         paths = []
-        # Charts 1-3: per-team weekly bar (backlog + IN stacked + OUT below)
-        for p in PRESTA:
-            paths.append(chart_team_weekly(p, weeks_c, bl, inn, out, str(charts_dir)))
-        # Charts 4-5: grouped lollipop+bar by criticality
+        # 1-5: lollipop charts (unchanged style)
         paths.append(chart_lollipop_par_presta(weeks_c, bl, inn, out, str(charts_dir), 'Critical'))
         paths.append(chart_lollipop_par_presta(weeks_c, bl, inn, out, str(charts_dir), 'NonCritical'))
-        # Charts 6-7: aggregated (3 providers summed)
         paths.append(chart_lollipop_agrege(weeks_c, bl, inn, out, str(charts_dir), 'Critical'))
         paths.append(chart_lollipop_agrege(weeks_c, bl, inn, out, str(charts_dir), 'NonCritical'))
-        # Chart 8: TMC Radio side-by-side lollipops
         paths.append(chart_tmc_radio(weeks_c, bl, str(charts_dir)))
+        # 6-7: TMC Radio zoom-in splits (new)
+        paths.append(chart_tmc_radio_split(weeks_c, bl, str(charts_dir), 'Critical'))
+        paths.append(chart_tmc_radio_split(weeks_c, bl, str(charts_dir), 'NonCritical'))
+        # 8-10: per-team weekly bar, Version A (orange/grey, standard scale)
+        for p in PRESTA:
+            paths.append(chart_team_weekly(p, weeks_c, bl, inn, out, str(charts_dir)))
+        # 11-13: per-team weekly bar, Version B (zoom / A/B test)
+        for p in PRESTA:
+            paths.append(chart_team_weekly_zoom(p, weeks_c, bl, inn, out, str(charts_dir)))
         build_excel(paths, str(charts_dir))
         log.info("Charts generated: %d files", len(paths))
 
