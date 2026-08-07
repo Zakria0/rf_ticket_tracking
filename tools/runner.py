@@ -300,7 +300,6 @@ def run_pipeline(
             chart_tmc_radio,
             chart_tmc_radio_split,
             chart_team_weekly,
-            chart_team_weekly_zoom,
             build_excel,
             PRESTA,
         )

@@ -333,7 +333,7 @@ def chart_tmc_radio_split(weeks, bl, outdir, criticality='Critical'):
               facecolor=BG, edgecolor=GRID, fontsize=10)
     ax.set_xlabel(f'TMC Radio — TT {fr_lbl}  —  {" — ".join(weeks)}',
                   color=SUBTEXT, fontsize=10, labelpad=10)
-    ax.set_title(f'TMC Radio — TT {fr_lbl}  (zoom)',
+    ax.set_title(f'TMC Radio — TT {fr_lbl}',
                  color=TEXT, fontsize=14, fontweight='bold', pad=14)
     fig.tight_layout()
     fname = ('tmc_radio_critique.png' if criticality == 'Critical'
@@ -486,32 +486,6 @@ def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
     return save(fig, outdir, f'{presta}_weekly_bar.png')
 
 
-def chart_team_weekly_zoom(presta, weeks, bl, inn, out, outdir):
-    """
-    Version B — Zoom / A/B test.
-    Y-axis scaled to IN/OUT values so movement is clearly visible.
-    Backlog bar shown clipped (faded) with the real value labeled.
-    Same dark grey #575757 background as Version A.
-    """
-    n  = len(weeks)
-    x  = np.arange(n)
-    bk = np.array(bl[presta]['Total'])
-    iv = np.array(inn[presta]['Total'])
-    ov = np.array(out[presta]['Total'])
-
-    fig_w = max(9, 1.8 * n)
-    fig, ax = plt.subplots(figsize=(fig_w, 6))
-    fig.patch.set_facecolor(TEAM_BG)
-    _team_ax(ax)
-
-    _draw_team_weekly(ax, fig, x, bk, iv, ov,
-                      title=f'{presta} (Zoom)',
-                      weeks=weeks, version='B')
-
-    fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
-    return save(fig, outdir, f'{presta}_weekly_zoom.png')
-
-
 # ══════════════════════════════════════════════════════════════════════════════
 #  SECTION 4 — Excel dashboard
 # ══════════════════════════════════════════════════════════════════════════════
@@ -579,17 +553,13 @@ def main():
     paths.append(chart_lollipop_agrege(weeks, bl, inn, out, args.outdir, 'NonCritical'))
     paths.append(chart_tmc_radio(weeks, bl, args.outdir))
 
-    # ── Section 2: TMC Radio split (2 new) ────────────────────────────────
+    # ── Section 2: TMC Radio split ────────────────────────────────────────
     paths.append(chart_tmc_radio_split(weeks, bl, args.outdir, 'Critical'))
     paths.append(chart_tmc_radio_split(weeks, bl, args.outdir, 'NonCritical'))
 
-    # ── Section 3A: per-team standard scale (Version A) ───────────────────
+    # ── Section 3: per-team weekly bar ────────────────────────────────────
     for p in PRESTA:
         paths.append(chart_team_weekly(p, weeks, bl, inn, out, args.outdir))
-
-    # ── Section 3B: per-team zoom / A/B test (Version B) ──────────────────
-    for p in PRESTA:
-        paths.append(chart_team_weekly_zoom(p, weeks, bl, inn, out, args.outdir))
 
     print('\nBuilding Excel dashboard …')
     build_excel(paths, args.outdir)
