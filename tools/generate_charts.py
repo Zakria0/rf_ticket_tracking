@@ -58,12 +58,16 @@ TMC_CRIT_C = '#C0392B'
 TMC_NC_C   = '#2980B9'
 
 # ── Palette B: per-team weekly charts (single colour template) ─────────────────
-TEAM_BG     = '#EBEBEB'   # moderate grey figure background
-TEAM_PANEL  = '#EBEBEB'   # same — seamless grey canvas
-TEAM_GRID   = '#C0C0C0'   # dotted horizontal guide lines
-TEAM_ORANGE = '#F97316'   # orange backlog
-TEAM_IN     = '#22C55E'   # emerald green  — stands out against orange + grey
-TEAM_OUT    = '#EF4444'   # rose red
+# Exact Excel Office-theme colour names → hex
+#   White, Background 1, 50%   → #D9D9D9  (50 % tint of white = light-medium grey)
+#   Olive Green, Accent 3      → #70AD47  (Office default Accent 3)
+#   Blue, Accent 1             → #4472C4  (Office default Accent 1)
+TEAM_BG     = '#D9D9D9'   # White, Background 1, 50 %
+TEAM_PANEL  = '#D9D9D9'   # same — seamless grey canvas
+TEAM_GRID   = '#A0A0A0'   # slightly darker grey for dotted guide lines
+TEAM_ORANGE = '#F97316'   # orange backlog (unchanged)
+TEAM_IN     = '#70AD47'   # Olive Green, Accent 3
+TEAM_OUT    = '#4472C4'   # Blue, Accent 1
 
 PRESTA = ['BTScom', 'Nomatis', 'Circet']
 
