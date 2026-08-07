@@ -295,12 +295,10 @@ def run_pipeline(
         # We call its internal functions directly to avoid subprocess overhead.
         from tools.generate_charts import (
             load as charts_load,
-            chart_backlog_per_presta,
-            chart_waterfall_per_presta,
-            chart_crit_split_per_presta,
-            chart_comparison,
-            chart_resolution,
-            chart_heatmap,
+            chart_team_weekly,
+            chart_lollipop_par_presta,
+            chart_lollipop_agrege,
+            chart_tmc_radio,
             build_excel,
             PRESTA,
         )
@@ -308,13 +306,17 @@ def run_pipeline(
         log.info("Charts: weeks=%s", weeks_c)
 
         paths = []
+        # Charts 1-3: per-team weekly bar (backlog + IN stacked + OUT below)
         for p in PRESTA:
-            paths.append(chart_backlog_per_presta(p, weeks_c, bl, str(charts_dir)))
-            paths.append(chart_waterfall_per_presta(p, weeks_c, bl, inn, out, str(charts_dir)))
-            paths.append(chart_crit_split_per_presta(p, weeks_c, bl, str(charts_dir)))
-        paths.append(chart_comparison(weeks_c, bl, str(charts_dir)))
-        paths.append(chart_resolution(weeks_c, inn, out, str(charts_dir)))
-        paths.append(chart_heatmap(weeks_c, bl, str(charts_dir)))
+            paths.append(chart_team_weekly(p, weeks_c, bl, inn, out, str(charts_dir)))
+        # Charts 4-5: grouped lollipop+bar by criticality
+        paths.append(chart_lollipop_par_presta(weeks_c, bl, inn, out, str(charts_dir), 'Critical'))
+        paths.append(chart_lollipop_par_presta(weeks_c, bl, inn, out, str(charts_dir), 'NonCritical'))
+        # Charts 6-7: aggregated (3 providers summed)
+        paths.append(chart_lollipop_agrege(weeks_c, bl, inn, out, str(charts_dir), 'Critical'))
+        paths.append(chart_lollipop_agrege(weeks_c, bl, inn, out, str(charts_dir), 'NonCritical'))
+        # Chart 8: TMC Radio side-by-side lollipops
+        paths.append(chart_tmc_radio(weeks_c, bl, str(charts_dir)))
         build_excel(paths, str(charts_dir))
         log.info("Charts generated: %d files", len(paths))
 
