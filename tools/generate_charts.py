@@ -35,6 +35,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.lines import Line2D
+import matplotlib.patheffects as path_effects
 import numpy as np
 import openpyxl
 from openpyxl.drawing.image import Image as XLImage
@@ -51,7 +52,7 @@ PRESTA_COLORS = {
     'Circet':  '#6B5FCF',
     'Nomatis': '#29A69A',
 }
-IN_C       = '#27AE60'
+IN_C       = '#15803D'   # Dark Emerald Green — high contrast on white & blue
 OUT_C      = '#C0392B'
 AGG_C      = '#2980B9'
 TMC_CRIT_C = '#C0392B'
@@ -222,8 +223,9 @@ def chart_lollipop_agrege(weeks, bl, inn, out, outdir, criticality='Critical'):
             ax.vlines(xi, 0, ival, color=IN_C, linewidth=3.0, zorder=5)
             ax.plot(xi, ival, 'o', color=IN_C, markersize=13, zorder=6,
                     markeredgecolor='white', markeredgewidth=1.5)
-            ax.text(xi, ival + lbl_off, str(ival),
-                    ha='center', va='bottom', color=IN_C, fontsize=10, fontweight='bold')
+            txt = ax.text(xi, ival + lbl_off, str(ival),
+                          ha='center', va='bottom', color=IN_C, fontsize=11, fontweight='bold')
+            txt.set_path_effects([path_effects.withStroke(linewidth=3, foreground='white')])
         if oval > 0:
             ax.vlines(xi, -oval, 0, color=OUT_C, linewidth=3.0, zorder=5)
             ax.plot(xi, -oval, 'o', color=OUT_C, markersize=13, zorder=6,
