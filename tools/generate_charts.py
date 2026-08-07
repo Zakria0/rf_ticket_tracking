@@ -354,32 +354,46 @@ def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
     """
     W = 0.52
     n = len(weeks)
+    ax.set_xlim(-0.6, n - 0.4)
 
     if version == 'A':
         # ── Version A: natural Y scale ─────────────────────────────────────
-        ax.bar(x, bk,             color=TEAM_ORANGE, alpha=0.80, width=W, zorder=3)
-        ax.bar(x, iv, bottom=bk,  color=TEAM_IN,     alpha=0.92, width=W, zorder=4)
-        ax.bar(x, -ov,            color=TEAM_OUT,     alpha=0.92, width=W, zorder=4)
-        ax.axhline(0, color='#888888', linewidth=0.8, zorder=2)
+        ax.bar(x, bk,            color=TEAM_ORANGE, alpha=0.80, width=W, zorder=3)
+        ax.bar(x, iv, bottom=bk, color=TEAM_IN,     alpha=0.92, width=W, zorder=4)
+        ax.bar(x, -ov,           color=TEAM_OUT,    alpha=0.92, width=W, zorder=4)
+        ax.axhline(0, color='#666666', linewidth=1.0, zorder=3)
 
-        y_top = float((bk + iv).max()) * 1.12 if (bk + iv).any() else 10
-        y_bot = float(-ov.max()) * 1.6   if ov.any() else -5
+        # Allocate generous headroom at top and enough negative room at bottom
+        # so OUT bars and OUT labels are ALWAYS clearly visible even when small.
+        pos_max = float((bk + iv).max()) if (bk + iv).any() else 10.0
+        neg_max = float(ov.max()) if ov.any() else 5.0
+
+        y_top = pos_max * 1.22
+        y_bot = -max(neg_max * 2.2, pos_max * 0.22, 60.0)
         ax.set_ylim(y_bot, y_top)
 
-        lbl_pad = max(float(bk.max()) * 0.015, 4)
+        lbl_pad_pos = pos_max * 0.02
+        lbl_pad_neg = abs(y_bot) * 0.06
+
         for xi, b, i, o in zip(x, bk, iv, ov):
+            # Backlog: inside bar
             if b > 0:
                 ax.text(xi, b / 2, str(b),
                         ha='center', va='center',
                         color='white', fontsize=10, fontweight='bold')
+
+            # IN label: above IN bar
             if i > 0:
-                ax.text(xi, b + i + lbl_pad, f'+{i}',
+                ax.text(xi, b + i + lbl_pad_pos, f'+{i}',
                         ha='center', va='bottom',
                         color=TEAM_IN, fontsize=10, fontweight='bold')
-            if o > 0:
-                ax.text(xi, -o / 2, f'-{o}',
-                        ha='center', va='center',
-                        color='white', fontsize=10, fontweight='bold')
+
+            # OUT label: ALWAYS visible below zero / OUT bar
+            out_lbl = f'-{o}' if o > 0 else '0'
+            out_y = -o - lbl_pad_neg if o > 0 else -lbl_pad_neg
+            ax.text(xi, out_y, out_lbl,
+                    ha='center', va='top',
+                    color=TEAM_OUT, fontsize=10, fontweight='bold')
 
         handles = [
             mpatches.Patch(color=TEAM_ORANGE, alpha=0.80, label='Backlog'),
@@ -392,7 +406,7 @@ def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
         max_iv = max(float(iv.max()), 1.0)
         max_ov = max(float(ov.max()), 1.0)
         zoom_top = max_iv * 4.5
-        zoom_bot = -max_ov * 3.0
+        zoom_bot = -max(max_ov * 3.5, max_iv * 1.5, 30.0)
         ax.set_ylim(zoom_bot, zoom_top)
 
         # Backlog: bar drawn to ylim (clipped) — communicates presence, value labeled
@@ -403,28 +417,31 @@ def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
         ax.bar(x,  iv,  color=TEAM_IN,  alpha=0.92, width=W * 0.55, zorder=4)
         # OUT: bar from 0 downward
         ax.bar(x, -ov,  color=TEAM_OUT, alpha=0.92, width=W * 0.55, zorder=4)
-        ax.axhline(0, color='#888888', linewidth=0.8, zorder=3)
+        ax.axhline(0, color='#666666', linewidth=1.0, zorder=3)
 
-        lbl_pad_top = zoom_top * 0.06
-        lbl_pad_bot = zoom_top * 0.06
+        lbl_pad_top = zoom_top * 0.05
+        lbl_pad_bot = abs(zoom_bot) * 0.08
 
         for xi, b, i, o in zip(x, bk, iv, ov):
-            # Backlog: labeled at top of clipped bar with upward arrow
+            # Backlog: labeled at top of clipped bar
             ax.text(xi, zoom_top - lbl_pad_top * 0.5, f'BL {b}',
                     ha='center', va='top',
                     color=TEAM_ORANGE, fontsize=9, fontweight='bold',
                     bbox=dict(boxstyle='round,pad=0.2', facecolor=TEAM_PANEL,
                               edgecolor=TEAM_ORANGE, linewidth=1.0, alpha=0.85))
+
             # IN label above IN bar
             if i > 0:
-                ax.text(xi, i + lbl_pad_top * 0.6, f'+{i}',
+                ax.text(xi, i + lbl_pad_top * 0.5, f'+{i}',
                         ha='center', va='bottom',
                         color=TEAM_IN, fontsize=11, fontweight='bold')
-            # OUT label below OUT bar
-            if o > 0:
-                ax.text(xi, -o - lbl_pad_bot * 0.6, f'-{o}',
-                        ha='center', va='top',
-                        color=TEAM_OUT, fontsize=11, fontweight='bold')
+
+            # OUT label below OUT bar (always shown)
+            out_lbl = f'-{o}' if o > 0 else '0'
+            out_y = -o - lbl_pad_bot if o > 0 else -lbl_pad_bot
+            ax.text(xi, out_y, out_lbl,
+                    ha='center', va='top',
+                    color=TEAM_OUT, fontsize=11, fontweight='bold')
 
         handles = [
             mpatches.Patch(color=TEAM_ORANGE, alpha=0.50,
@@ -435,10 +452,12 @@ def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
 
     # ── Common: x labels, legend, title ───────────────────────────────────────
     ax.set_xticks(x)
-    ax.set_xticklabels(weeks, color='#1A1A1A', fontsize=12)
-    ax.legend(handles=handles, loc='upper right', frameon=True,
-              facecolor=TEAM_BG, edgecolor=TEAM_GRID, fontsize=9)
-    ax.set_title(title, color='#1A1A1A', fontsize=13, fontweight='bold', pad=14)
+    ax.set_xticklabels(weeks, color='#1A1A1A', fontsize=12, fontweight='bold')
+
+    # Legend positioned horizontally centered above plot area to avoid ANY bar collision
+    ax.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.02),
+              ncol=3, frameon=True, facecolor=TEAM_BG, edgecolor=TEAM_GRID, fontsize=10)
+    ax.set_title(title, color='#1A1A1A', fontsize=13, fontweight='bold', pad=32)
 
 
 def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
@@ -462,7 +481,7 @@ def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
                       title=f'{presta}  —  Backlog hebdomadaire  ·  IN ▲ / OUT ▼  [Version A]',
                       weeks=weeks, version='A')
 
-    fig.subplots_adjust(top=0.88, bottom=0.13, left=0.04, right=0.97)
+    fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
     return save(fig, outdir, f'{presta}_weekly_bar.png')
 
 
@@ -488,7 +507,7 @@ def chart_team_weekly_zoom(presta, weeks, bl, inn, out, outdir):
                       title=f'{presta}  —  Mouvement IN ▲ / OUT ▼  (Backlog en référence)  [Version B]',
                       weeks=weeks, version='B')
 
-    fig.subplots_adjust(top=0.88, bottom=0.13, left=0.04, right=0.97)
+    fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
     return save(fig, outdir, f'{presta}_weekly_zoom.png')
 
 
