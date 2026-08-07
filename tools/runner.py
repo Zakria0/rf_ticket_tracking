@@ -316,12 +316,9 @@ def run_pipeline(
         # 6-7: TMC Radio zoom-in splits (new)
         paths.append(chart_tmc_radio_split(weeks_c, bl, str(charts_dir), 'Critical'))
         paths.append(chart_tmc_radio_split(weeks_c, bl, str(charts_dir), 'NonCritical'))
-        # 8-10: per-team weekly bar, Version A (orange/grey, standard scale)
+        # 8-10: per-team weekly bar
         for p in PRESTA:
             paths.append(chart_team_weekly(p, weeks_c, bl, inn, out, str(charts_dir)))
-        # 11-13: per-team weekly bar, Version B (zoom / A/B test)
-        for p in PRESTA:
-            paths.append(chart_team_weekly_zoom(p, weeks_c, bl, inn, out, str(charts_dir)))
         build_excel(paths, str(charts_dir))
         log.info("Charts generated: %d files", len(paths))
 
