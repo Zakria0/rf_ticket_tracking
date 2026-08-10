@@ -77,15 +77,11 @@ jobs:
               Set-Content "$pkg\$d\.gitkeep" ""
           }
 
-          # Zip it
-          Compress-Archive -Path "$pkg\*" `
-            -DestinationPath "dist\rf_ticket_tracker_windows.zip" -Force
-
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4.6.2
         with:
           name: rf_ticket_tracker_windows
-          path: dist/rf_ticket_tracker_windows.zip
+          path: dist/rf_ticket_tracker_windows
           retention-days: 30
 
   # ── Linux build ────────────────────────────────────────────────────────────────
@@ -128,13 +124,11 @@ jobs:
             touch "$PKG/$d/.gitkeep"
           done
 
-          cd dist && tar -czf rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
-
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4.6.2
         with:
           name: rf_ticket_tracker_linux
-          path: dist/rf_ticket_tracker_linux.tar.gz
+          path: dist/rf_ticket_tracker_linux
           retention-days: 30
 
   # ── Create GitHub Release ──────────────────────────────────────────────────────
@@ -153,11 +147,19 @@ jobs:
         uses: actions/download-artifact@v4.3.0
         with:
           name: rf_ticket_tracker_windows
+          path: dist_release/rf_ticket_tracker_windows
 
       - name: Download Linux artifact
         uses: actions/download-artifact@v4.3.0
         with:
           name: rf_ticket_tracker_linux
+          path: dist_release/rf_ticket_tracker_linux
+
+      - name: Create release archives
+        run: |
+          cd dist_release
+          zip -r ../rf_ticket_tracker_windows.zip rf_ticket_tracker_windows
+          tar -czf ../rf_ticket_tracker_linux.tar.gz rf_ticket_tracker_linux
 
       - name: Resolve release tag
         id: tag

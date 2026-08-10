@@ -385,35 +385,32 @@ def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
     pos_max = float((bk + iv).max()) if (bk + iv).any() else 10.0
     neg_max = float(ov.max())        if ov.any()        else 5.0
     y_top   = pos_max * 1.28
-    y_bot   = -max(neg_max * 1.6, pos_max * 0.18, 40.0)
+    y_bot   = -max(neg_max * 1.7 + 15.0, pos_max * 0.22, 50.0)
     ax.set_ylim(y_bot, y_top)
 
     lbl_pad_top = pos_max * 0.025
-    lbl_pad_bot = abs(y_bot) * 0.04
+    lbl_pad_bot = abs(y_bot) * 0.035
 
-    # ── Data labels ───────────────────────────────────────────────────────────
+    # ── Data labels (All labels in black #1A1A1A per spec) ───────────────────
     for xi, b, i, o in zip(x, bk, iv, ov):
         # Backlog: centered inside orange column
         if b > 0:
             ax.text(xi, b / 2, str(int(b)),
                     ha='center', va='center',
-                    color='white', fontsize=10, fontweight='bold', zorder=6)
+                    color='#1A1A1A', fontsize=10, fontweight='bold', zorder=6)
 
-        # New: above the top of the full stack
+        # New (IN): above the top of the full stack
         stack_top = b + i
         ax.text(xi, stack_top + lbl_pad_top, str(int(i)),
                 ha='center', va='bottom',
                 color='#1A1A1A', fontsize=10, fontweight='bold', zorder=6)
 
-        # Cleared: centered inside the downward column, or '0' below baseline
-        if o > 0:
-            ax.text(xi, -o / 2, str(int(o)),
-                    ha='center', va='center',
-                    color='white', fontsize=10, fontweight='bold', zorder=6)
-        else:
-            ax.text(xi, -lbl_pad_bot, '0',
-                    ha='center', va='top',
-                    color=TEAM_CLEARED, fontsize=10, fontweight='bold', zorder=6)
+        # Cleared (OUT): always below the downward bar (or below baseline when 0)
+        out_y = -o - lbl_pad_bot if o > 0 else -lbl_pad_bot
+        out_txt = str(int(o))
+        ax.text(xi, out_y, out_txt,
+                ha='center', va='top',
+                color='#1A1A1A', fontsize=10, fontweight='bold', zorder=6)
 
     # ── X-axis ────────────────────────────────────────────────────────────────
     ax.set_xlim(-0.6, n - 0.4)
