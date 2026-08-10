@@ -816,7 +816,7 @@ def write_output(results: list, output_path: str):
                 bg=bg_row_out, fg="000000", halign="left")
         for wi, r in enumerate(results):
             v = -r.get(f"{key_prefix}_out", 0)
-            _styled(ws, start_row+1, start_col+1+wi, v if v != 0 else None,
+            _styled(ws, start_row+1, start_col+1+wi, v,
                     bg=bg_row_out, fg="FF0000" if v < 0 else "000000", halign="center")
 
         # Backlog row
@@ -824,7 +824,7 @@ def write_output(results: list, output_path: str):
                 bg=bg_row_bl, fg="000000", halign="left")
         for wi, r in enumerate(results):
             v = r.get(f"{key_prefix}_backlog", 0)
-            _styled(ws, start_row+2, start_col+1+wi, v or None,
+            _styled(ws, start_row+2, start_col+1+wi, v,
                     bold=True, bg=bg_row_bl, fg=BLUE_NUM, halign="center")
 
         # IN row
@@ -832,7 +832,7 @@ def write_output(results: list, output_path: str):
                 bg=bg_row_in, fg="000000", halign="left")
         for wi, r in enumerate(results):
             v = r.get(f"{key_prefix}_in", 0)
-            _styled(ws, start_row+3, start_col+1+wi, v if v != 0 else None,
+            _styled(ws, start_row+3, start_col+1+wi, v,
                     bg=bg_row_in, fg="008000" if v > 0 else "000000", halign="center")
 
     # Third block starts after: label + n_weeks + gap + label + n_weeks + gap + label
