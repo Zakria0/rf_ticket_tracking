@@ -63,9 +63,9 @@ TMC_NC_C   = '#2980B9'
 # New (IN) : Muted Grey-Blue/Purple
 # Cleared  : Light Blue (extends below y=0)
 TEAM_BG      = '#FFFFFF'   # White background
-TEAM_ORANGE  = '#C0504D'   # Orange/Rust — Backlog
+TEAM_ORANGE  = '#FF8000'   # Vivid Orange — Backlog
 TEAM_NEW     = '#8496B0'   # Muted Grey-Blue/Purple — New (IN)
-TEAM_CLEARED = '#92CDDC'   # Light Blue — Cleared (OUT)
+TEAM_CLEARED = '#305CDE'   # Royal Blue — Cleared (OUT)
 
 PRESTA = ['BTScom', 'Nomatis', 'Circet']
 
