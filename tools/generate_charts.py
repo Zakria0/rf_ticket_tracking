@@ -58,17 +58,14 @@ AGG_C      = '#2980B9'
 TMC_CRIT_C = '#C0392B'
 TMC_NC_C   = '#2980B9'
 
-# ── Palette B: per-team weekly charts (single colour template) ─────────────────
-# Exact Excel Office-theme colour names → hex
-#   White, Background 1, 50%   → #D9D9D9  (50 % tint of white = light-medium grey)
-#   Olive Green, Accent 3      → #70AD47  (Office default Accent 3)
-#   Blue, Accent 1             → #4472C4  (Office default Accent 1)
-TEAM_BG     = '#D9D9D9'   # White, Background 1, 50 %
-TEAM_PANEL  = '#D9D9D9'   # same — seamless grey canvas
-TEAM_GRID   = '#A0A0A0'   # slightly darker grey for dotted guide lines
-TEAM_ORANGE = '#F97316'   # orange backlog
-TEAM_IN     = '#70AD47'   # Olive Green, Accent 3
-TEAM_OUT    = '#4472C4'   # Blue, Accent 1
+# ── Palette B: per-team weekly charts — Official "Avancement TTs SD" style ──────
+# Backlog  : Orange/Rust
+# New (IN) : Muted Grey-Blue/Purple
+# Cleared  : Light Blue (extends below y=0)
+TEAM_BG      = '#FFFFFF'   # White background
+TEAM_ORANGE  = '#C0504D'   # Orange/Rust — Backlog
+TEAM_NEW     = '#8496B0'   # Muted Grey-Blue/Purple — New (IN)
+TEAM_CLEARED = '#92CDDC'   # Light Blue — Cleared (OUT)
 
 PRESTA = ['BTScom', 'Nomatis', 'Circet']
 
@@ -88,15 +85,11 @@ def _light_ax(ax):
 
 
 def _team_ax(ax):
-    """Grey background, dotted horizontal gridlines, no Y-axis."""
-    ax.set_facecolor(TEAM_PANEL)
+    """Official Orange style: white background, no Y-axis, no gridlines, no spines."""
+    ax.set_facecolor(TEAM_BG)
     ax.tick_params(colors='#1A1A1A', labelsize=12, length=0)
-    for sp in ('left', 'right', 'top'):
+    for sp in ('left', 'right', 'top', 'bottom'):
         ax.spines[sp].set_visible(False)
-    ax.spines['bottom'].set_color(TEAM_GRID)
-    ax.yaxis.grid(True, color=TEAM_GRID, linewidth=0.7,
-                  linestyle=':', zorder=0)
-    ax.set_axisbelow(True)
     ax.yaxis.set_visible(False)
 
 
@@ -342,148 +335,112 @@ def chart_tmc_radio_split(weeks, bl, outdir, criticality='Critical'):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  SECTION 3 — Per-team weekly bar  (orange / grey / dotted)
+#  SECTION 3 — Per-team weekly bar  (Official "Avancement TTs SD" style)
 # ══════════════════════════════════════════════════════════════════════════════
-
-def _draw_team_weekly(ax, fig, x, bk, iv, ov, title, weeks, version='A'):
-    """
-    Shared drawing logic for Version A and Version B per-team charts.
-
-    Version A — standard scale: backlog bar + IN stacked on top + OUT below.
-    Version B — zoom scale: Y-axis focused on IN/OUT magnitude; backlog bar
-                clipped and labeled; IN and OUT bars start from zero so they
-                fill the visible range.
-    """
-    W = 0.52
-    n = len(weeks)
-    ax.set_xlim(-0.6, n - 0.4)
-
-    if version == 'A':
-        # ── Version A: natural Y scale ─────────────────────────────────────
-        ax.bar(x, bk,            color=TEAM_ORANGE, alpha=0.80, width=W, zorder=3)
-        ax.bar(x, iv, bottom=bk, color=TEAM_IN,     alpha=0.92, width=W, zorder=4)
-        ax.bar(x, -ov,           color=TEAM_OUT,    alpha=0.92, width=W, zorder=4)
-        ax.axhline(0, color='#666666', linewidth=1.0, zorder=3)
-
-        # Allocate generous headroom at top and enough negative room at bottom
-        # so OUT bars and OUT labels are ALWAYS clearly visible even when small.
-        pos_max = float((bk + iv).max()) if (bk + iv).any() else 10.0
-        neg_max = float(ov.max()) if ov.any() else 5.0
-
-        y_top = pos_max * 1.22
-        y_bot = -max(neg_max * 2.2, pos_max * 0.22, 60.0)
-        ax.set_ylim(y_bot, y_top)
-
-        lbl_pad_pos = pos_max * 0.02
-        lbl_pad_neg = abs(y_bot) * 0.06
-
-        for xi, b, i, o in zip(x, bk, iv, ov):
-            # Backlog: inside bar
-            if b > 0:
-                ax.text(xi, b / 2, str(b),
-                        ha='center', va='center',
-                        color='white', fontsize=10, fontweight='bold')
-
-            # IN label: above IN bar
-            if i > 0:
-                ax.text(xi, b + i + lbl_pad_pos, f'+{i}',
-                        ha='center', va='bottom',
-                        color=TEAM_IN, fontsize=10, fontweight='bold')
-
-            # OUT label: ALWAYS visible below zero / OUT bar
-            out_lbl = f'-{o}' if o > 0 else '0'
-            out_y = -o - lbl_pad_neg if o > 0 else -lbl_pad_neg
-            ax.text(xi, out_y, out_lbl,
-                    ha='center', va='top',
-                    color=TEAM_OUT, fontsize=10, fontweight='bold')
-
-        handles = [
-            mpatches.Patch(color=TEAM_ORANGE, alpha=0.80, label='Backlog'),
-            mpatches.Patch(color=TEAM_IN,     alpha=0.92, label='IN ▲'),
-            mpatches.Patch(color=TEAM_OUT,    alpha=0.92, label='OUT ▼'),
-        ]
-
-    else:
-        # ── Version B: zoom — IN/OUT focused ──────────────────────────────
-        max_iv = max(float(iv.max()), 1.0)
-        max_ov = max(float(ov.max()), 1.0)
-        zoom_top = max_iv * 4.5
-        zoom_bot = -max(max_ov * 3.5, max_iv * 1.5, 30.0)
-        ax.set_ylim(zoom_bot, zoom_top)
-
-        # Backlog: bar drawn to ylim (clipped) — communicates presence, value labeled
-        ax.bar(x, np.minimum(bk, zoom_top),
-               color=TEAM_ORANGE, alpha=0.30, width=W, zorder=2)
-
-        # IN: bar from 0 upward (not stacked — makes IN visible at this scale)
-        ax.bar(x,  iv,  color=TEAM_IN,  alpha=0.92, width=W * 0.55, zorder=4)
-        # OUT: bar from 0 downward
-        ax.bar(x, -ov,  color=TEAM_OUT, alpha=0.92, width=W * 0.55, zorder=4)
-        ax.axhline(0, color='#666666', linewidth=1.0, zorder=3)
-
-        lbl_pad_top = zoom_top * 0.05
-        lbl_pad_bot = abs(zoom_bot) * 0.08
-
-        for xi, b, i, o in zip(x, bk, iv, ov):
-            # Backlog: labeled at top of clipped bar
-            ax.text(xi, zoom_top - lbl_pad_top * 0.5, f'BL {b}',
-                    ha='center', va='top',
-                    color=TEAM_ORANGE, fontsize=9, fontweight='bold',
-                    bbox=dict(boxstyle='round,pad=0.2', facecolor=TEAM_PANEL,
-                              edgecolor=TEAM_ORANGE, linewidth=1.0, alpha=0.85))
-
-            # IN label above IN bar
-            if i > 0:
-                ax.text(xi, i + lbl_pad_top * 0.5, f'+{i}',
-                        ha='center', va='bottom',
-                        color=TEAM_IN, fontsize=11, fontweight='bold')
-
-            # OUT label below OUT bar (always shown)
-            out_lbl = f'-{o}' if o > 0 else '0'
-            out_y = -o - lbl_pad_bot if o > 0 else -lbl_pad_bot
-            ax.text(xi, out_y, out_lbl,
-                    ha='center', va='top',
-                    color=TEAM_OUT, fontsize=11, fontweight='bold')
-
-        handles = [
-            mpatches.Patch(color=TEAM_ORANGE, alpha=0.50,
-                           label='Backlog (valeur étiquetée)'),
-            mpatches.Patch(color=TEAM_IN,     alpha=0.92, label='IN ▲'),
-            mpatches.Patch(color=TEAM_OUT,    alpha=0.92, label='OUT ▼'),
-        ]
-
-    # ── Common: x labels, legend, title ───────────────────────────────────────
-    ax.set_xticks(x)
-    ax.set_xticklabels(weeks, color='#1A1A1A', fontsize=12, fontweight='bold')
-
-    ax.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, 1.02),
-              ncol=3, frameon=True, facecolor=TEAM_BG, edgecolor=TEAM_GRID, fontsize=10)
-    ax.set_title(title, color='#1A1A1A', fontsize=14, fontweight='bold', pad=32)
-
 
 def chart_team_weekly(presta, weeks, bl, inn, out, outdir):
     """
-    Version A — Standard scale.
-    Orange backlog bar, green IN stacked on top, red OUT below zero.
-    Dark grey background #575757.
+    Official Orange diverging stacked column chart — "Avancement TTs SD {presta}".
+
+    Layout:
+      • Backlog  : Orange/Rust column from y=0 upward.  Label centered inside.
+      • New (IN) : Muted Grey-Blue column stacked on top of Backlog.
+                   Label positioned above the total stack.
+      • Cleared  : Light Blue column from y=0 downward (negative values).
+                   Label centered inside the downward column (or '0' below
+                   the baseline when OUT=0).
+
+    Axes:
+      • Y-axis completely hidden; single black baseline drawn at y=0.
+      • No gridlines.
+
+    Legend: centered horizontally BELOW the x-axis tick labels.
+      Cleared (light blue) | Backlog (orange) | New (grey-blue)
     """
     n  = len(weeks)
     x  = np.arange(n)
-    bk = np.array(bl[presta]['Total'])
-    iv = np.array(inn[presta]['Total'])
-    ov = np.array(out[presta]['Total'])
+    bk = np.array(bl[presta]['Total'],  dtype=float)
+    iv = np.array(inn[presta]['Total'], dtype=float)
+    ov = np.array(out[presta]['Total'], dtype=float)
 
     fig_w = max(9, 1.8 * n)
     fig, ax = plt.subplots(figsize=(fig_w, 6))
     fig.patch.set_facecolor(TEAM_BG)
     _team_ax(ax)
 
-    _draw_team_weekly(ax, fig, x, bk, iv, ov,
-                      title=presta,
-                      weeks=weeks, version='A')
+    W = 0.55   # bar width
 
-    fig.subplots_adjust(top=0.82, bottom=0.15, left=0.05, right=0.95)
+    # ── Draw bars ─────────────────────────────────────────────────────────────
+    # 1. Backlog: upward from 0
+    ax.bar(x, bk, width=W, color=TEAM_ORANGE, zorder=3)
+    # 2. New (IN): stacked on top of Backlog
+    ax.bar(x, iv, bottom=bk, width=W, color=TEAM_NEW, zorder=4)
+    # 3. Cleared (OUT): downward from 0 (negative)
+    ax.bar(x, -ov, width=W, color=TEAM_CLEARED, zorder=3)
+
+    # ── Baseline at y=0 ───────────────────────────────────────────────────────
+    ax.axhline(0, color='#000000', linewidth=1.2, zorder=5)
+
+    # ── Y-range ───────────────────────────────────────────────────────────────
+    pos_max = float((bk + iv).max()) if (bk + iv).any() else 10.0
+    neg_max = float(ov.max())        if ov.any()        else 5.0
+    y_top   = pos_max * 1.28
+    y_bot   = -max(neg_max * 1.6, pos_max * 0.18, 40.0)
+    ax.set_ylim(y_bot, y_top)
+
+    lbl_pad_top = pos_max * 0.025
+    lbl_pad_bot = abs(y_bot) * 0.04
+
+    # ── Data labels ───────────────────────────────────────────────────────────
+    for xi, b, i, o in zip(x, bk, iv, ov):
+        # Backlog: centered inside orange column
+        if b > 0:
+            ax.text(xi, b / 2, str(int(b)),
+                    ha='center', va='center',
+                    color='white', fontsize=10, fontweight='bold', zorder=6)
+
+        # New: above the top of the full stack
+        stack_top = b + i
+        ax.text(xi, stack_top + lbl_pad_top, str(int(i)),
+                ha='center', va='bottom',
+                color='#1A1A1A', fontsize=10, fontweight='bold', zorder=6)
+
+        # Cleared: centered inside the downward column, or '0' below baseline
+        if o > 0:
+            ax.text(xi, -o / 2, str(int(o)),
+                    ha='center', va='center',
+                    color='white', fontsize=10, fontweight='bold', zorder=6)
+        else:
+            ax.text(xi, -lbl_pad_bot, '0',
+                    ha='center', va='top',
+                    color=TEAM_CLEARED, fontsize=10, fontweight='bold', zorder=6)
+
+    # ── X-axis ────────────────────────────────────────────────────────────────
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_xticks(x)
+    ax.set_xticklabels(weeks, color='#1A1A1A', fontsize=12, fontweight='bold')
+
+    # ── Legend: below x-axis labels ───────────────────────────────────────────
+    handles = [
+        mpatches.Patch(color=TEAM_CLEARED, label='Cleared'),
+        mpatches.Patch(color=TEAM_ORANGE,  label='Backlog'),
+        mpatches.Patch(color=TEAM_NEW,     label='New'),
+    ]
+    ax.legend(handles=handles, loc='upper center',
+              bbox_to_anchor=(0.5, -0.12),
+              ncol=3, frameon=False, fontsize=11,
+              handlelength=1.4, handleheight=1.0,
+              columnspacing=1.5)
+
+    # ── Title ─────────────────────────────────────────────────────────────────
+    ax.set_title(f'Avancement TTs SD {presta}',
+                 color='#1A1A1A', fontsize=14, fontweight='bold', pad=14)
+
+    fig.subplots_adjust(top=0.90, bottom=0.20, left=0.04, right=0.96)
     return save(fig, outdir, f'{presta}_weekly_bar.png')
+
+
+
 
 
 # ══════════════════════════════════════════════════════════════════════════════
