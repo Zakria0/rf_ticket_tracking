@@ -15,25 +15,63 @@ a = Analysis(
         # Nothing bundled — all user data lives outside the exe
     ],
     hiddenimports=[
-        # openpyxl internals that PyInstaller misses
+        # ── openpyxl internals ────────────────────────────────────────────────
         "openpyxl.cell._writer",
         "openpyxl.styles.stylesheet",
         "openpyxl.reader.excel",
         "openpyxl.reader.strings",
         "openpyxl.writer.excel",
-        # xml is required by openpyxl — must NOT be excluded
+        # openpyxl image/drawing support (used by generate_charts.py build_excel)
+        "openpyxl.drawing.image",
+        "openpyxl.drawing.spreadsheet_drawing",
+        "openpyxl.drawing.xdr",
+        # ── xml — required by openpyxl (must NOT be excluded) ────────────────
         "xml",
         "xml.etree",
         "xml.etree.ElementTree",
         "xml.etree.cElementTree",
         "xml.dom",
         "xml.dom.minidom",
-        # matplotlib backends
-        "matplotlib.backends.backend_agg",
+        # ── matplotlib — all submodules used by generate_charts.py ───────────
+        "matplotlib.backends.backend_agg",   # non-interactive PNG rendering
         "matplotlib.backends.backend_pdf",
-        # numpy internals
-        "numpy.core._methods",
+        "matplotlib.patheffects",            # white-stroke text effect on green IN labels
+        "matplotlib.patches",
+        "matplotlib.lines",
+        "matplotlib.font_manager",
+        "matplotlib.ticker",
+        "matplotlib.transforms",
+        "matplotlib.figure",
+        "matplotlib.axes",
+        "matplotlib.axes._axes",
+        "matplotlib.axes._base",
+        "matplotlib.axis",
+        "matplotlib.text",
+        "matplotlib.colors",
+        "matplotlib.cm",
+        "matplotlib.image",
+        "matplotlib.collections",
+        "matplotlib.legend",
+        "matplotlib.artist",
+        "matplotlib.scale",
+        "matplotlib.gridspec",
+        "matplotlib.container",
+        # pyparsing — used by matplotlib._fontconfig_pattern (font name parsing)
+        "pyparsing",
+        "pyparsing.core",
+        "pyparsing.helpers",
+        "pyparsing.actions",
+        "pyparsing.common",
+        "pyparsing.exceptions",
+        # ── numpy internals ───────────────────────────────────────────────────
         "numpy.lib.format",
+        # ── Pillow — image I/O used by matplotlib + openpyxl image embedding ─
+        "PIL",
+        "PIL.Image",
+        "PIL.PngImagePlugin",
+        "PIL.JpegImagePlugin",
+        "PIL.BmpImagePlugin",
+        "PIL.TiffImagePlugin",
     ],
     hookspath=[],
     hooksconfig={},
@@ -56,8 +94,9 @@ a = Analysis(
         "poplib",
         "smtplib",
         "telnetlib",
-        "unittest",
-        "pdb",
+        # NOTE: 'unittest' must NOT be excluded — pyparsing.testing (a matplotlib
+        #       dependency) imports it at module load time and will crash otherwise.
+        # NOTE: 'pdb' intentionally kept in — harmless and sometimes pulled in transitively.
         "test",
         "_pytest",
         "curses",
